@@ -58,8 +58,11 @@ func loadMigrations(fsys fs.FS) ([]Migration, error) {
 		if err != nil {
 			return nil, err
 		}
-		sum := sha256.Sum256(b)
-		out = append(out, Migration{Version: v, Name: name, SQL: string(b), Checksum: hex.EncodeToString(sum[:])})
+		// Hash with LF line endings so a CRLF checkout never looks like an
+		// edited migration (which would stop startup).
+		text := strings.ReplaceAll(string(b), "\r\n", "\n")
+		sum := sha256.Sum256([]byte(text))
+		out = append(out, Migration{Version: v, Name: name, SQL: text, Checksum: hex.EncodeToString(sum[:])})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Version < out[j].Version })
 	for i, m := range out {
