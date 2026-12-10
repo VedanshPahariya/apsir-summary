@@ -11,3 +11,5 @@ build/android/overlay.json
 build/android/gen/# local
 *.db-journal
 /scratch
+build/android/.gradle/
+build/android/build/
