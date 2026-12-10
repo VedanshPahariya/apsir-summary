@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=UPCA Cricket Summary
+Comment=UPCA Cricket Summary by AP Sir
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/upca.exe %u
+Terminal=false
+Type=Application
+Icon=upca.exe
+Categories=Utility;
+StartupWMClass=upca.exe
+
+ 

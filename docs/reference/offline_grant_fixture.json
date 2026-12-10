@@ -1,0 +1,19 @@
+{
+    "kid": "2026-12",
+    "public_key": "HvgZa0dtQVUvjXclxJoyrwhF+3eeGXMD0j8BtTnBQqQ=",
+    "grant": "eyJraWQiOiIyMDI2LTEyIiwidXNlcl9pZCI6IjljMDM1Y2MxLTBiMWYtNDI0NC05OTE3LWJhM2JiMTQ3YWIxZSIsImRldmljZV9pZCI6IjAxYTI1ZTE3LTUzNzQtN2VlNS05Mjk0LTQyZWM1OTI3ZjdhNCIsInNlc3Npb25faWQiOiIwMWEyNWUxNy01NDVlLTc3NGItYjU1ZS1mZThhZGY5MWQwNzciLCJyb2xlcyI6WyJ1c2VyIl0sInR3b19mYWN0b3JfZW5hYmxlZCI6ZmFsc2UsInRvdHBfc2VjcmV0X3ZlcnNpb24iOjEsIm9mZmxpbmVfdW5sb2NrIjoibm9uZSIsImlzc3VlZF9hdCI6IjIwMjYtMTItMTBUMDM6NTU6NDArMDA6MDAiLCJvZmZsaW5lX3VudGlsIjoiMjAyNy0wMS0wOVQwMzo1NTo0MCswMDowMCJ9.7ra5bsWF0tl-fMuejbt6vpyenyi0yQWzCz1SQ0go8SjLs2UBIsa-_9sRcxCtUI9ujfrca3xw7J9S1Zr_DCCNAQ",
+    "payload": {
+        "kid": "2026-12",
+        "user_id": "9c035cc1-0b1f-4244-9917-ba3bb147ab1e",
+        "device_id": "01a25e17-5374-7ee5-9294-42ec5927f7a4",
+        "session_id": "01a25e17-545e-774b-b55e-fe8adf91d077",
+        "roles": [
+            "user"
+        ],
+        "two_factor_enabled": false,
+        "totp_secret_version": 1,
+        "offline_unlock": "none",
+        "issued_at": "2026-12-10T03:55:40+00:00",
+        "offline_until": "2027-01-09T03:55:40+00:00"
+    }
+}

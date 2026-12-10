@@ -1,0 +1,65 @@
+[
+  {
+    "name": "typical innings",
+    "input": {
+      "Byes": 4, "LegByes": 3, "Wides": 5, "NoBalls": 2, "Penalty": 0,
+      "StartedAt": "10:00", "FinishedAt": "11:25",
+      "Batting": [
+        {"Batted": true, "CountsAsWicket": true, "CreditedToBowler": true, "Runs": 45},
+        {"Batted": true, "CountsAsWicket": true, "CreditedToBowler": false, "Runs": 30},
+        {"Batted": true, "CountsAsWicket": false, "CreditedToBowler": false, "Runs": 51},
+        {"Batted": false, "Runs": 0}
+      ],
+      "Bowling": [
+        {"LegalBalls": 24, "RunsConceded": 60, "Wickets": 1, "Wides": 3, "NoBalls": 1},
+        {"LegalBalls": 23, "RunsConceded": 73, "Wickets": 0, "Wides": 2, "NoBalls": 1}
+      ]
+    },
+    "expect": {
+      "innings.runs_by_bat": "126", "innings.extras_total": "14", "innings.grand_total": "140",
+      "innings.computed_wickets": "2", "innings.bowler_credited": "1", "innings.other_dismissals": "1",
+      "innings.bowling_extras_runs": "7", "innings.bowling_totals_runs": "140",
+      "innings.bowling_totals_wickets": "2", "innings.bowling_totals_balls": "47",
+      "innings.balls_for_rate": "47", "innings.run_rate": "17.87", "innings.runs_per_wicket": "70.00",
+      "innings.duration_from_times": "85"
+    }
+  },
+  {
+    "name": "empty innings: nulls, not zeros",
+    "input": {},
+    "expect": {
+      "innings.runs_by_bat": "0", "innings.extras_total": "0", "innings.grand_total": "0",
+      "innings.computed_wickets": "0", "innings.bowler_credited": "0", "innings.other_dismissals": "0",
+      "innings.bowling_extras_runs": "0", "innings.bowling_totals_runs": "0",
+      "innings.bowling_totals_wickets": "0", "innings.bowling_totals_balls": "0",
+      "innings.balls_for_rate": "0", "innings.run_rate": "null", "innings.runs_per_wicket": "null",
+      "innings.duration_from_times": "null"
+    }
+  },
+  {
+    "name": "entered balls win, penalty, across midnight",
+    "input": {
+      "Byes": 1, "LegByes": 0, "Wides": 0, "NoBalls": 0, "Penalty": 5, "EnteredBalls": 120,
+      "StartedAt": "23:30", "FinishedAt": "00:45",
+      "Batting": [
+        {"Batted": true, "CountsAsWicket": true, "CreditedToBowler": true, "Runs": 100},
+        {"Batted": true, "CountsAsWicket": true, "CreditedToBowler": true, "Runs": 50},
+        {"Batted": true, "CountsAsWicket": true, "CreditedToBowler": false, "Runs": 10}
+      ],
+      "Bowling": [{"LegalBalls": 118, "RunsConceded": 160, "Wickets": 2}]
+    },
+    "expect": {
+      "innings.runs_by_bat": "160", "innings.extras_total": "1", "innings.grand_total": "166",
+      "innings.computed_wickets": "3", "innings.bowler_credited": "2", "innings.other_dismissals": "1",
+      "innings.bowling_extras_runs": "6", "innings.bowling_totals_runs": "166",
+      "innings.bowling_totals_wickets": "3", "innings.bowling_totals_balls": "118",
+      "innings.balls_for_rate": "120", "innings.run_rate": "8.30", "innings.runs_per_wicket": "55.33",
+      "innings.duration_from_times": "75"
+    }
+  },
+  {
+    "name": "rounding half away from zero on run rate",
+    "input": {"Batting": [{"Batted": true, "CountsAsWicket": true, "CreditedToBowler": true, "Runs": 7}], "EnteredBalls": 16, "StartedAt": "9:00", "FinishedAt": "10:00"},
+    "expect": {"innings.run_rate": "2.63", "innings.runs_per_wicket": "7.00", "innings.duration_from_times": "null", "innings.grand_total": "7"}
+  }
+]

@@ -1,0 +1,41 @@
+{
+  "batting": [
+    {"name": "regular", "input": {"BattedRows": 10, "WicketRows": 8, "Runs": 412, "Balls": 380},
+     "expect": {"batting.innings": "10", "batting.not_outs": "2", "batting.average": "51.50", "batting.strike_rate": "108.42"}},
+    {"name": "never dismissed", "input": {"BattedRows": 3, "WicketRows": 0, "Runs": 90, "Balls": 0},
+     "expect": {"batting.innings": "3", "batting.not_outs": "3", "batting.average": "null", "batting.strike_rate": "null"}},
+    {"name": "half up", "input": {"BattedRows": 3, "WicketRows": 3, "Runs": 7, "Balls": 8},
+     "expect": {"batting.innings": "3", "batting.not_outs": "0", "batting.average": "2.33", "batting.strike_rate": "87.50"}}
+  ],
+  "bowling": [
+    {"name": "regular", "input": {"Balls": 240, "Maidens": 2, "Runs": 250, "Wickets": 9},
+     "expect": {"bowling.average": "27.78", "bowling.economy": "6.25", "bowling.strike_rate": "26.67"}},
+    {"name": "wicketless", "input": {"Balls": 30, "Runs": 41, "Wickets": 0},
+     "expect": {"bowling.average": "null", "bowling.economy": "8.20", "bowling.strike_rate": "null"}},
+    {"name": "no balls bowled", "input": {"Balls": 0, "Runs": 0, "Wickets": 0},
+     "expect": {"bowling.average": "null", "bowling.economy": "null", "bowling.strike_rate": "null"}}
+  ],
+  "milestones": [
+    {"runs": 49, "fifty": false, "hundred": false},
+    {"runs": 50, "fifty": true, "hundred": false},
+    {"runs": 99, "fifty": true, "hundred": false},
+    {"runs": 100, "fifty": false, "hundred": true},
+    {"runs": 201, "fifty": false, "hundred": true}
+  ],
+  "high_score": [
+    {"runs": 87, "not_out": true, "expect": "87*"},
+    {"runs": 0, "not_out": false, "expect": "0"},
+    {"runs": 154, "not_out": false, "expect": "154"}
+  ],
+  "best": [
+    {"a": {"Wickets": 5, "Runs": 40}, "b": {"Wickets": 4, "Runs": 10}, "a_better": true},
+    {"a": {"Wickets": 3, "Runs": 40}, "b": {"Wickets": 3, "Runs": 22}, "a_better": false},
+    {"a": {"Wickets": 0, "Runs": 2}, "b": {"Wickets": 0, "Runs": 9}, "a_better": true}
+  ],
+  "match_counts": [
+    {"status": "completed", "expect": true},
+    {"status": "finalized", "expect": true},
+    {"status": "in_progress", "expect": false},
+    {"status": "draft", "expect": false}
+  ]
+}
