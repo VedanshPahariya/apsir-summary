@@ -1,87 +1,143 @@
+// Command upca is the UPCA Cricket Summary desktop app (Wails v3).
+//
+// main builds the Kernel in Section 2.3 order — paths → logging → single
+// instance → secret store → settings — registers the Wails services, and
+// starts the unlock state machine on a goroutine once the app runs, so the
+// window never waits on SQLite.
 package main
 
 import (
+	"context"
 	"embed"
-
-	"log"
-	"time"
+	"fmt"
+	"log/slog"
+	"os"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
-)
+	"github.com/wailsapp/wails/v3/pkg/events"
 
-// Wails uses Go's `embed` package to embed the frontend files into the binary.
-// Any files in the frontend/dist folder will be embedded into the binary and
-// made available to the frontend.
-// See https://pkg.go.dev/embed for more information.
+	"github.com/upca/cricketsummary/internal/app"
+	"github.com/upca/cricketsummary/internal/bindings"
+	"github.com/upca/cricketsummary/internal/core"
+	"github.com/upca/cricketsummary/internal/logging"
+	"github.com/upca/cricketsummary/internal/platform"
+	"github.com/upca/cricketsummary/internal/platform/secretstore"
+)
 
 //go:embed all:frontend/dist
 var assets embed.FS
 
 func init() {
-	// Register a custom event whose associated data type is string.
-	// This is not required, but the binding generator will pick up registered events
-	// and provide a strongly typed JS/TS API for them.
-	application.RegisterEvent[string]("time")
+	// Typed events for the generated bindings (Section 10.3).
+	application.RegisterEvent[app.StartupEvent](app.EvStartup)
+	application.RegisterEvent[app.AuthStateEvent](app.EvAuthState)
+	application.RegisterEvent[app.DBHealthEvent](app.EvDBHealth)
+	application.RegisterEvent[core.Change](app.EvDataChanged)
+	application.RegisterEvent[app.NoticeEvent](app.EvNotice)
 }
 
-// main function serves as the application's entry point. It initializes the application, creates a window,
-// and starts a goroutine that emits a time-based event every second. It subsequently runs the application and
-// logs any error that might occur.
+// kernelService starts the Kernel after the app is running and shuts it
+// down cleanly (checkpoint, close, remove running.lock).
+type kernelService struct{ k *app.Kernel }
+
+func (s *kernelService) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
+	go s.k.Start(context.WithoutCancel(ctx))
+	return nil
+}
+
+func (s *kernelService) ServiceShutdown() error {
+	s.k.Shutdown()
+	return nil
+}
+
 func main() {
-
-	// Create a new Wails application by providing the necessary options.
-	// Variables 'Name' and 'Description' are for application metadata.
-	// 'Assets' configures the asset server with the 'FS' variable pointing to the frontend files.
-	// 'Bind' is a list of Go struct instances. The frontend has access to the methods of these instances.
-	// 'Mac' options tailor the application when running an macOS.
-	app := application.New(application.Options{
-		Name:        "upca",
-		Description: "A demo of using raw HTML & CSS",
-		Services: []application.Service{
-			application.NewService(&GreetService{}),
-		},
-		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(assets),
-		},
-		Mac: application.MacOptions{
-			ApplicationShouldTerminateAfterLastWindowClosed: true,
-		},
-	})
-
-	// Create a new window with the necessary options.
-	// 'Title' is the title of the window.
-	// 'Mac' options tailor the window when running on macOS.
-	// 'BackgroundColour' is the background colour of the window.
-	// 'URL' is the URL that will be loaded into the webview.
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title: "Window 1",
-		// Window sized to the golden ratio (1000 / 618 ≈ 1.618).
-		Width:  1000,
-		Height: 618,
-		Mac: application.MacWindow{
-			InvisibleTitleBarHeight: 50,
-			Backdrop:                application.MacBackdropTranslucent,
-			TitleBar:                application.MacTitleBarHiddenInset,
-		},
-		BackgroundColour: application.NewRGB(6, 7, 15),
-		URL:              "/",
-	})
-
-	// Create a goroutine that emits an event containing the current time every second.
-	// The frontend can listen to this event and update the UI accordingly.
-	go func() {
-		for {
-			now := time.Now().Format(time.RFC1123)
-			app.Event.Emit("time", now)
-			time.Sleep(time.Second)
-		}
-	}()
-
-	// Run the application. This blocks until the application has been exited.
-	err := app.Run()
-
-	// If an error occurred while running the application, log it and exit.
-	if err != nil {
-		log.Fatal(err)
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "upca:", err)
+		os.Exit(1)
 	}
+}
+
+func run() error {
+	paths, err := platform.DefaultPaths()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(paths.Logs(), 0o700); err != nil {
+		return err
+	}
+	level := slog.LevelInfo
+	if app.IsDev() {
+		level = slog.LevelDebug
+	}
+	log, logCloser := logging.Setup(paths.Logs(), level)
+	defer logCloser.Close()
+	slog.SetDefault(log)
+	log.Info("starting", "version", app.Version, "dev", app.IsDev())
+
+	settings, err := platform.LoadSettings(paths.Settings())
+	if err != nil {
+		log.Error("settings unreadable", "err", err)
+		return err
+	}
+	kernel := app.NewKernel(paths, settings, secretstore.NewWindows(), log, nil)
+
+	services := append([]application.Service{application.NewService(&kernelService{k: kernel})}, bindings.Services(kernel)...)
+
+	var mainWindow *application.WebviewWindow
+	wapp := application.New(application.Options{
+		Name:         "UPCA Cricket Summary",
+		Description:  "UPCA Cricket Summary by AP Sir",
+		Services:     services,
+		MarshalError: bindings.MarshalError,
+		Assets:       application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Logger:       log,
+		// One process per Windows user (DA13): a second launch focuses the first window.
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: "com.upca.cricketsummary",
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				if mainWindow != nil {
+					mainWindow.Restore()
+					mainWindow.Show()
+					mainWindow.Focus()
+				}
+			},
+		},
+	})
+	kernel.SetEmitter(app.EmitterFunc(func(name string, data any) { wapp.Event.Emit(name, data) }))
+
+	opts := application.WebviewWindowOptions{
+		Name:             "main",
+		Title:            "UPCA Cricket Summary",
+		Width:            1280,
+		Height:           800,
+		MinWidth:         1024,
+		MinHeight:        700,
+		BackgroundColour: application.NewRGB(248, 249, 250),
+		URL:              "/",
+	}
+	if wp := settings.Get().Window; wp != nil && wp.Width >= 1024 && wp.Height >= 700 {
+		opts.Width, opts.Height = wp.Width, wp.Height
+		opts.InitialPosition, opts.X, opts.Y = application.WindowXY, wp.X, wp.Y
+	}
+	mainWindow = wapp.Window.NewWithOptions(opts)
+	if wp := settings.Get().Window; wp != nil && wp.Maximised {
+		mainWindow.Maximise()
+	}
+	// Remember size and position (global settings, written atomically).
+	mainWindow.OnWindowEvent(events.Common.WindowClosing, func(*application.WindowEvent) {
+		w, h := mainWindow.Size()
+		x, y := mainWindow.Position()
+		max := mainWindow.IsMaximised()
+		if err := settings.Update(func(g *platform.GlobalSettings) {
+			if max && g.Window != nil {
+				g.Window.Maximised = true
+				return
+			}
+			g.Window = &platform.WindowPlacement{X: x, Y: y, Width: w, Height: h, Maximised: max}
+		}); err != nil {
+			log.Warn("window placement not saved", "err", err)
+		}
+	})
+
+	return wapp.Run()
 }
