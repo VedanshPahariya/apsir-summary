@@ -1,0 +1,12 @@
+# LF everywhere: migration checksums hash file bytes, so line endings must
+# never change on checkout (a changed checksum stops startup by design).
+* text=auto eol=lf
+*.sql text eol=lf
+*.png binary
+*.ico binary
+*.icns binary
+*.car binary
+*.exe binary
+*.ttf binary
+*.pdf binary
+*.db binary
