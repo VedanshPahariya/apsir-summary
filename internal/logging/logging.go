@@ -79,9 +79,11 @@ func NewHandler(w io.Writer, level slog.Leveler) slog.Handler {
 	return redactingHandler{slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level, ReplaceAttr: replaceAttr})}
 }
 
-// Setup creates the rotating file logger (10 MB × 10) in dir. Close the
-// returned closer at shutdown to flush.
-func Setup(dir string, level slog.Leveler) (*slog.Logger, io.Closer) {
+// Setup creates the rotating file logger (10 MB × 10) in dir and a second
+// logger for Wails' own messages on the same file at WARN: Wails logs every
+// binding call's arguments and results at DEBUG, positionally, where key
+// redaction cannot see a password. Close the closer at shutdown to flush.
+func Setup(dir string, level slog.Leveler) (app *slog.Logger, framework *slog.Logger, closer io.Closer) {
 	rot := &lumberjack.Logger{
 		Filename:   filepath.Join(dir, "upca.log"),
 		MaxSize:    10, // MB
@@ -89,5 +91,5 @@ func Setup(dir string, level slog.Leveler) (*slog.Logger, io.Closer) {
 		LocalTime:  false,
 		Compress:   false,
 	}
-	return slog.New(NewHandler(rot, level)), rot
+	return slog.New(NewHandler(rot, level)), slog.New(NewHandler(rot, slog.LevelWarn)), rot
 }

@@ -1,0 +1,1053 @@
+[
+  {
+    "service": "AppService",
+    "name": "DatabaseHealth",
+    "params": [],
+    "returns": "app.DBHealthEvent, error",
+    "doc": "DatabaseHealth returns the db:health state.",
+    "example": "AppService.DatabaseHealth() → {state: \"ok\"}"
+  },
+  {
+    "service": "AppService",
+    "name": "OpenLogsFolder",
+    "params": [],
+    "returns": "error",
+    "doc": "OpenLogsFolder opens the log folder in Explorer.",
+    "example": "AppService.OpenLogsFolder() → null"
+  },
+  {
+    "service": "AppService",
+    "name": "StartupState",
+    "params": [],
+    "returns": "StartupState, error",
+    "doc": "StartupState returns the current startup, auth and database state.",
+    "example": "AppService.StartupState() → {auth: {state: \"READY_OFFLINE\"}, …}"
+  },
+  {
+    "service": "AppService",
+    "name": "VersionInfo",
+    "params": [],
+    "returns": "VersionInfo, error",
+    "doc": "VersionInfo returns the build version and mode.",
+    "example": "AppService.VersionInfo() → {version: \"0.1.0-dev\", dev_mode: true}"
+  },
+  {
+    "service": "AuthService",
+    "name": "Login",
+    "params": [
+      {
+        "name": "identifier",
+        "type": "string"
+      },
+      {
+        "name": "password",
+        "type": "string"
+      }
+    ],
+    "returns": "error",
+    "doc": "Login signs in against the server. Not available until the backend\nintegration is enabled.",
+    "example": "AuthService.Login(\"9876543210\", \"secret\") → error NEEDS_CONNECTION"
+  },
+  {
+    "service": "AuthService",
+    "name": "Logout",
+    "params": [],
+    "returns": "error",
+    "doc": "Logout closes the local session. Local data stays on this device.",
+    "example": "AuthService.Logout() → null"
+  },
+  {
+    "service": "AuthService",
+    "name": "Session",
+    "params": [],
+    "returns": "SessionInfo, error",
+    "doc": "Session returns the signed-in user.",
+    "example": "AuthService.Session() → {user_id: \"0193…\", roles: [\"user\"]}"
+  },
+  {
+    "service": "DevService",
+    "name": "DumpOutbox",
+    "params": [],
+    "returns": "query.Page[query.OutboxItem], error",
+    "doc": "DumpOutbox returns every outbox row (for debugging sync).",
+    "example": "DevService.DumpOutbox() → {items: […]}"
+  },
+  {
+    "service": "DevService",
+    "name": "SeedFakeData",
+    "params": [],
+    "returns": "sample.Result, error",
+    "doc": "SeedFakeData enters a small, consistent sample: a tournament, two teams of\n11, and one completed T20 match, through the normal commands.",
+    "example": "DevService.SeedFakeData() → {match_id: \"…\", …}"
+  },
+  {
+    "service": "DevService",
+    "name": "StartProfile",
+    "params": [
+      {
+        "name": "name",
+        "type": "string"
+      },
+      {
+        "name": "superAdmin",
+        "type": "bool"
+      }
+    ],
+    "returns": "string, error",
+    "doc": "StartProfile opens the offline developer profile (reference data seeded,\nsnapshot marked complete). Nothing in it is ever synced.",
+    "example": "DevService.StartProfile(\"Developer\", false) → \"0193…\" (user id)"
+  },
+  {
+    "service": "InningsService",
+    "name": "Create",
+    "params": [
+      {
+        "name": "matchID",
+        "type": "string"
+      },
+      {
+        "name": "in",
+        "type": "core.InningsInput"
+      }
+    ],
+    "returns": "string, error",
+    "doc": "Create adds an innings. Overs as \"O.B\".",
+    "example": "InningsService.Create(\"\u003cmatch\u003e\", {innings_number: 1, batting_team_id: \"…\", started_at: \"10:00\"}) → \"0193…\""
+  },
+  {
+    "service": "InningsService",
+    "name": "Delete",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      }
+    ],
+    "returns": "error",
+    "doc": "Delete deletes an innings.",
+    "example": "InningsService.Delete(\"\u003cinnings\u003e\") → null"
+  },
+  {
+    "service": "InningsService",
+    "name": "DeleteBattingEntry",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      }
+    ],
+    "returns": "error",
+    "doc": "DeleteBattingEntry removes one batting row.",
+    "example": "InningsService.DeleteBattingEntry(\"\u003centry\u003e\") → null"
+  },
+  {
+    "service": "InningsService",
+    "name": "ReplaceBatting",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "entries",
+        "type": "[]core.BattingEntryInput"
+      }
+    ],
+    "returns": "error",
+    "doc": "ReplaceBatting replaces the batting card (≤20 rows, with milestones).",
+    "example": "InningsService.ReplaceBatting(\"\u003cinnings\u003e\", [{batting_position: 1, player_id: \"…\", runs: 54, …}]) → null"
+  },
+  {
+    "service": "InningsService",
+    "name": "ReplaceBowling",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "entries",
+        "type": "[]core.BowlingEntryInput"
+      }
+    ],
+    "returns": "error",
+    "doc": "ReplaceBowling replaces the bowling card. Overs as \"O.B\".",
+    "example": "InningsService.ReplaceBowling(\"\u003cinnings\u003e\", [{bowling_order: 1, player_id: \"…\", overs: \"4\", runs_conceded: 30, wickets: 1}]) → null"
+  },
+  {
+    "service": "InningsService",
+    "name": "ReplaceFallOfWickets",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "entries",
+        "type": "[]core.FOWInput"
+      }
+    ],
+    "returns": "error",
+    "doc": "ReplaceFallOfWickets replaces the FOW grid.",
+    "example": "InningsService.ReplaceFallOfWickets(\"\u003cinnings\u003e\", [{wicket_number: 1, score: 30, over: \"4.2\", outgoing_batting_entry_id: \"…\"}]) → null"
+  },
+  {
+    "service": "InningsService",
+    "name": "ReplaceOvers",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "entries",
+        "type": "[]core.OverInput"
+      }
+    ],
+    "returns": "error",
+    "doc": "ReplaceOvers replaces the optional over-by-over table.",
+    "example": "InningsService.ReplaceOvers(\"\u003cinnings\u003e\", [{over_number: 1, runs: 6, wickets: 0}]) → null"
+  },
+  {
+    "service": "InningsService",
+    "name": "ReplaceTeamMilestones",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "entries",
+        "type": "[]core.MilestoneInput"
+      }
+    ],
+    "returns": "error",
+    "doc": "ReplaceTeamMilestones replaces the team milestones (multiples of 50).",
+    "example": "InningsService.ReplaceTeamMilestones(\"\u003cinnings\u003e\", [{milestone_runs: 50, minutes: 30, balls: 33}]) → null"
+  },
+  {
+    "service": "InningsService",
+    "name": "SetExtras",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "in",
+        "type": "core.ExtrasInput"
+      }
+    ],
+    "returns": "error",
+    "doc": "SetExtras sets byes, leg byes, wides, no-balls and penalty runs.",
+    "example": "InningsService.SetExtras(\"\u003cinnings\u003e\", {byes: 2, leg_byes: 3, wides: 5, no_balls: 1, penalty_runs: 0}) → null"
+  },
+  {
+    "service": "InningsService",
+    "name": "Summary",
+    "params": [
+      {
+        "name": "inningsID",
+        "type": "string"
+      }
+    ],
+    "returns": "*query.InningsView, error",
+    "doc": "Summary returns one innings view (with its computed summary) from the scorecard.",
+    "example": "InningsService.Summary(\"\u003cinnings\u003e\") → {summary: {grand_total: {display: \"155\"}, run_rate: …}}"
+  },
+  {
+    "service": "InningsService",
+    "name": "Update",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "in",
+        "type": "core.InningsInput"
+      }
+    ],
+    "returns": "error",
+    "doc": "Update edits the innings header.",
+    "example": "InningsService.Update(\"\u003cinnings\u003e\", {innings_number: 1, batting_team_id: \"…\", overs: \"19.4\", wickets: 7}) → null"
+  },
+  {
+    "service": "InningsService",
+    "name": "UpdateBattingEntry",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "in",
+        "type": "core.BattingEntryInput"
+      }
+    ],
+    "returns": "error",
+    "doc": "UpdateBattingEntry changes one batting row.",
+    "example": "InningsService.UpdateBattingEntry(\"\u003centry\u003e\", {batting_position: 1, player_id: \"…\", runs: 60}) → null"
+  },
+  {
+    "service": "MasterService",
+    "name": "CanEdit",
+    "params": [
+      {
+        "name": "resourceType",
+        "type": "string"
+      },
+      {
+        "name": "id",
+        "type": "string"
+      }
+    ],
+    "returns": "core.EditMode, error",
+    "doc": "CanEdit says whether a record can be changed, and how.",
+    "example": "MasterService.CanEdit(\"tournaments\", \"\u003cid\u003e\") → {mode: \"direct\", reason: \"owner\"}"
+  },
+  {
+    "service": "MasterService",
+    "name": "Create",
+    "params": [
+      {
+        "name": "kind",
+        "type": "string"
+      },
+      {
+        "name": "in",
+        "type": "core.MasterInput"
+      }
+    ],
+    "returns": "string, error",
+    "doc": "Create creates a ground, umpire, referee or scorer and returns its id.",
+    "example": "MasterService.Create(\"ground\", {name: \"Green Park\"}) → \"0193…\""
+  },
+  {
+    "service": "MasterService",
+    "name": "CreateTournament",
+    "params": [
+      {
+        "name": "in",
+        "type": "core.TournamentInput"
+      }
+    ],
+    "returns": "string, error",
+    "doc": "CreateTournament creates a tournament.",
+    "example": "MasterService.CreateTournament({name: \"UP T20\", competition_category_id: \"…\"}) → \"0193…\""
+  },
+  {
+    "service": "MasterService",
+    "name": "Delete",
+    "params": [
+      {
+        "name": "kind",
+        "type": "string"
+      },
+      {
+        "name": "id",
+        "type": "string"
+      }
+    ],
+    "returns": "error",
+    "doc": "Delete deletes a master (owner or Super Admin; not while a match uses it).",
+    "example": "MasterService.Delete(\"ground\", \"\u003cid\u003e\") → null"
+  },
+  {
+    "service": "MasterService",
+    "name": "Get",
+    "params": [
+      {
+        "name": "kind",
+        "type": "string"
+      },
+      {
+        "name": "id",
+        "type": "string"
+      }
+    ],
+    "returns": "*query.MasterListItem, error",
+    "doc": "Get returns one master.",
+    "example": "MasterService.Get(\"ground\", \"\u003cid\u003e\") → {id, name, …}"
+  },
+  {
+    "service": "MasterService",
+    "name": "List",
+    "params": [
+      {
+        "name": "kind",
+        "type": "string"
+      },
+      {
+        "name": "q",
+        "type": "query.ListQuery"
+      }
+    ],
+    "returns": "query.Page[query.MasterListItem], error",
+    "doc": "List lists one kind (\"tournament\", \"ground\", \"umpire\", \"referee\", \"scorer\").",
+    "example": "MasterService.List(\"ground\", {q: \"park\", limit: 50}) → {items, next_cursor, has_more}"
+  },
+  {
+    "service": "MasterService",
+    "name": "Update",
+    "params": [
+      {
+        "name": "kind",
+        "type": "string"
+      },
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "in",
+        "type": "core.MasterInput"
+      }
+    ],
+    "returns": "error",
+    "doc": "Update renames a ground, umpire, referee or scorer.",
+    "example": "MasterService.Update(\"ground\", \"\u003cid\u003e\", {name: \"Kamla Club\"}) → null"
+  },
+  {
+    "service": "MasterService",
+    "name": "UpdateTournament",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "in",
+        "type": "core.TournamentInput"
+      }
+    ],
+    "returns": "error",
+    "doc": "UpdateTournament edits a tournament.",
+    "example": "MasterService.UpdateTournament(\"\u003cid\u003e\", {name: \"UP T20\", …}) → null"
+  },
+  {
+    "service": "MatchService",
+    "name": "CanEdit",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      }
+    ],
+    "returns": "core.EditMode, error",
+    "doc": "CanEdit returns direct | review | read_only for the match.",
+    "example": "MatchService.CanEdit(\"\u003cmatch id\u003e\") → {mode: \"direct\", reason: \"lock_held\"}"
+  },
+  {
+    "service": "MatchService",
+    "name": "ConfirmReview",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      }
+    ],
+    "returns": "error",
+    "doc": "ConfirmReview accepts review mode for a match for this session (edits go\nto the Super Admin's review queue).",
+    "example": "MatchService.ConfirmReview(\"\u003cmatch id\u003e\") → null"
+  },
+  {
+    "service": "MatchService",
+    "name": "Create",
+    "params": [
+      {
+        "name": "in",
+        "type": "core.MatchHeaderInput"
+      }
+    ],
+    "returns": "string, error",
+    "doc": "Create creates a match header; this device holds the lock.",
+    "example": "MatchService.Create({tournament_id, team_a_id, team_b_id, match_date: \"2026-12-01\"}) → \"0193…\""
+  },
+  {
+    "service": "MatchService",
+    "name": "DashboardSummary",
+    "params": [
+      {
+        "name": "filters",
+        "type": "map[string]string"
+      }
+    ],
+    "returns": "query.Dashboard, error",
+    "doc": "DashboardSummary counts what this device holds.",
+    "example": "MatchService.DashboardSummary({}) → {teams, players, matches_by_status, …}"
+  },
+  {
+    "service": "MatchService",
+    "name": "Delete",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      }
+    ],
+    "returns": "error",
+    "doc": "Delete deletes a match that is not finalized.",
+    "example": "MatchService.Delete(\"\u003cid\u003e\") → null"
+  },
+  {
+    "service": "MatchService",
+    "name": "Finalize",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "overrideReason",
+        "type": "string"
+      }
+    ],
+    "returns": "error",
+    "doc": "Finalize finalizes a match on the server. Like lock acquire/release and\nserver validation it is online-only (DA2) and arrives with the backend\nintegration; a User's override reason is refused before any request.",
+    "example": "MatchService.Finalize(\"\u003cmatch\u003e\", \"\") → error NEEDS_CONNECTION"
+  },
+  {
+    "service": "MatchService",
+    "name": "Get",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      }
+    ],
+    "returns": "*query.Scorecard, error",
+    "doc": "Get returns the full scorecard (every BE §2 field, both innings, computed\nsummaries labelled with source and formula set).",
+    "example": "MatchService.Get(\"\u003cmatch id\u003e\") → {match, squads, innings, findings}"
+  },
+  {
+    "service": "MatchService",
+    "name": "List",
+    "params": [
+      {
+        "name": "q",
+        "type": "query.ListQuery"
+      }
+    ],
+    "returns": "query.Page[query.MatchListItem], error",
+    "doc": "List lists matches (filters tournament_id, zone_id, competition_category_id,\nteam_id, status, date_from, date_to; q; sort \"-match_date\" | \"match_date\").",
+    "example": "MatchService.List({filters: {status: \"in_progress\"}}) → {items, …}"
+  },
+  {
+    "service": "MatchService",
+    "name": "Revisions",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "q",
+        "type": "query.ListQuery"
+      }
+    ],
+    "returns": "query.Page[query.Revision], error",
+    "doc": "Revisions lists the match's local change history, newest first.",
+    "example": "MatchService.Revisions(\"\u003cmatch\u003e\", {limit: 50}) → {items: [{entity_type, operation, before, after}]}"
+  },
+  {
+    "service": "MatchService",
+    "name": "SetOfficials",
+    "params": [
+      {
+        "name": "matchID",
+        "type": "string"
+      },
+      {
+        "name": "in",
+        "type": "core.OfficialsInput"
+      }
+    ],
+    "returns": "error",
+    "doc": "SetOfficials sets umpires, referee and scorer.",
+    "example": "MatchService.SetOfficials(\"\u003cmatch\u003e\", {umpire_1_id, umpire_2_id}) → null"
+  },
+  {
+    "service": "MatchService",
+    "name": "SetResult",
+    "params": [
+      {
+        "name": "matchID",
+        "type": "string"
+      },
+      {
+        "name": "in",
+        "type": "core.ResultInput"
+      }
+    ],
+    "returns": "error",
+    "doc": "SetResult sets or clears the result.",
+    "example": "MatchService.SetResult(\"\u003cmatch\u003e\", {result_type_id, winner_team_id, win_margin: 7, win_margin_type: \"wickets\"}) → null"
+  },
+  {
+    "service": "MatchService",
+    "name": "SetSquad",
+    "params": [
+      {
+        "name": "matchID",
+        "type": "string"
+      },
+      {
+        "name": "teamID",
+        "type": "string"
+      },
+      {
+        "name": "playerIDs",
+        "type": "[]string"
+      }
+    ],
+    "returns": "error",
+    "doc": "SetSquad replaces one team's squad, in order (max 20, on the roster).",
+    "example": "MatchService.SetSquad(\"\u003cmatch\u003e\", \"\u003cteam\u003e\", [\"\u003cplayer\u003e\", …]) → null"
+  },
+  {
+    "service": "MatchService",
+    "name": "UpdateHeader",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "in",
+        "type": "core.MatchHeaderInput"
+      }
+    ],
+    "returns": "error",
+    "doc": "UpdateHeader edits the match header.",
+    "example": "MatchService.UpdateHeader(\"\u003cid\u003e\", {…same shape as Create…}) → null"
+  },
+  {
+    "service": "MatchService",
+    "name": "Validate",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      }
+    ],
+    "returns": "[]formulas.Finding, error",
+    "doc": "Validate runs the local consistency checks (warnings while scoring).",
+    "example": "MatchService.Validate(\"\u003cmatch\u003e\") → [{code: \"WIDES_MISMATCH\", …}]"
+  },
+  {
+    "service": "PlayerService",
+    "name": "Create",
+    "params": [
+      {
+        "name": "in",
+        "type": "core.PlayerInput"
+      }
+    ],
+    "returns": "string, error",
+    "doc": "Create creates a player and returns its id.",
+    "example": "PlayerService.Create({name: \"Ravi Kumar\", district_id: \"…\", player_type_id: \"…\", batting_style_id: \"…\", age: 21}) → \"0193…\""
+  },
+  {
+    "service": "PlayerService",
+    "name": "Delete",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      }
+    ],
+    "returns": "error",
+    "doc": "Delete deletes a player (owner or Super Admin; not while in a match).",
+    "example": "PlayerService.Delete(\"\u003cid\u003e\") → null"
+  },
+  {
+    "service": "PlayerService",
+    "name": "Get",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      }
+    ],
+    "returns": "*query.PlayerDetail, error",
+    "doc": "Get returns one player with bowling types and teams.",
+    "example": "PlayerService.Get(\"\u003cid\u003e\") → {id, display_name, bowling_types: […]}"
+  },
+  {
+    "service": "PlayerService",
+    "name": "List",
+    "params": [
+      {
+        "name": "q",
+        "type": "query.ListQuery"
+      }
+    ],
+    "returns": "query.Page[query.PlayerListItem], error",
+    "doc": "List lists players (filters district_id, zone_id, player_type_id,\nbatting_style_id, bowling_type_id, team_id; q).",
+    "example": "PlayerService.List({q: \"kumar\", filters: {district_id: \"…\"}}) → {items, …}"
+  },
+  {
+    "service": "PlayerService",
+    "name": "SetBowlingTypes",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "ids",
+        "type": "[]string"
+      }
+    ],
+    "returns": "error",
+    "doc": "SetBowlingTypes replaces the player's 1–2 bowling types.",
+    "example": "PlayerService.SetBowlingTypes(\"\u003cid\u003e\", [\"\u003cLAO id\u003e\"]) → null"
+  },
+  {
+    "service": "PlayerService",
+    "name": "Update",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "in",
+        "type": "core.PlayerInput"
+      }
+    ],
+    "returns": "error",
+    "doc": "Update edits a player.",
+    "example": "PlayerService.Update(\"\u003cid\u003e\", {…same shape as Create…}) → null"
+  },
+  {
+    "service": "RecoveryService",
+    "name": "RestoreLatestBackup",
+    "params": [],
+    "returns": "store.Manifest, error",
+    "doc": "RestoreLatestBackup quarantines the damaged files and restores the newest\nverified backup.",
+    "example": "RecoveryService.RestoreLatestBackup() → {id, kind, …}"
+  },
+  {
+    "service": "RecoveryService",
+    "name": "State",
+    "params": [],
+    "returns": "RecoveryState, error",
+    "doc": "State returns the health and the backups available to restore.",
+    "example": "RecoveryService.State() → {health: {state: \"corrupt\"}, backups: […]}"
+  },
+  {
+    "service": "ReferenceService",
+    "name": "All",
+    "params": [
+      {
+        "name": "includeInactive",
+        "type": "bool"
+      }
+    ],
+    "returns": "query.ReferenceData, error",
+    "doc": "All returns every reference list in one call.",
+    "example": "ReferenceService.All(false) → {zones: […], dismissal_types: […]}"
+  },
+  {
+    "service": "ReferenceService",
+    "name": "List",
+    "params": [
+      {
+        "name": "table",
+        "type": "string"
+      },
+      {
+        "name": "includeInactive",
+        "type": "bool"
+      },
+      {
+        "name": "zoneID",
+        "type": "string"
+      }
+    ],
+    "returns": "[]query.RefItem, error",
+    "doc": "List returns one reference list: zones, districts, competition_categories,\nplayer_types, batting_styles, bowling_types, dismissal_types, result_types.",
+    "example": "ReferenceService.List(\"districts\", false, \"\u003czone id\u003e\") → [{id, name, …}]"
+  },
+  {
+    "service": "SettingsService",
+    "name": "BackupNow",
+    "params": [],
+    "returns": "store.Manifest, error",
+    "doc": "BackupNow takes a verified manual backup.",
+    "example": "SettingsService.BackupNow() → {id, kind: \"manual\", sha256, …}"
+  },
+  {
+    "service": "SettingsService",
+    "name": "Backups",
+    "params": [],
+    "returns": "[]store.Manifest, error",
+    "doc": "Backups lists verified backups, newest first.",
+    "example": "SettingsService.Backups() → [{id, kind: \"hourly\", created_at, size_bytes}]"
+  },
+  {
+    "service": "SettingsService",
+    "name": "DatabaseInfo",
+    "params": [],
+    "returns": "DatabaseInfo, error",
+    "doc": "DatabaseInfo returns paths, sizes and schema version.",
+    "example": "SettingsService.DatabaseInfo() → {path, size_bytes, schema_version: 2}"
+  },
+  {
+    "service": "SettingsService",
+    "name": "ExportBackup",
+    "params": [
+      {
+        "name": "backupID",
+        "type": "string"
+      },
+      {
+        "name": "destDir",
+        "type": "string"
+      }
+    ],
+    "returns": "string, error",
+    "doc": "ExportBackup copies a backup to a folder chosen by the user.",
+    "example": "SettingsService.ExportBackup(\"\u003cbackup id\u003e\", \"E:\\\\\") → \"E:\\\\upca-manual-….db\""
+  },
+  {
+    "service": "SettingsService",
+    "name": "RestoreBackup",
+    "params": [
+      {
+        "name": "backupID",
+        "type": "string"
+      }
+    ],
+    "returns": "store.Manifest, error",
+    "doc": "RestoreBackup restores a backup (current data is kept in quarantine).",
+    "example": "SettingsService.RestoreBackup(\"\u003cbackup id\u003e\") → {id, kind, …}"
+  },
+  {
+    "service": "SyncService",
+    "name": "AccessRemoved",
+    "params": [
+      {
+        "name": "rootID",
+        "type": "string"
+      },
+      {
+        "name": "q",
+        "type": "query.ListQuery"
+      }
+    ],
+    "returns": "query.Page[query.OutboxItem], error",
+    "doc": "AccessRemoved lists changes kept after access was removed.",
+    "example": "SyncService.AccessRemoved(\"\", {}) → {items: […]}"
+  },
+  {
+    "service": "SyncService",
+    "name": "AwaitingReview",
+    "params": [
+      {
+        "name": "rootID",
+        "type": "string"
+      },
+      {
+        "name": "q",
+        "type": "query.ListQuery"
+      }
+    ],
+    "returns": "query.Page[query.OutboxItem], error",
+    "doc": "AwaitingReview lists changes queued for the Super Admin.",
+    "example": "SyncService.AwaitingReview(\"\", {}) → {items: […]}"
+  },
+  {
+    "service": "SyncService",
+    "name": "FailedChanges",
+    "params": [
+      {
+        "name": "rootID",
+        "type": "string"
+      },
+      {
+        "name": "q",
+        "type": "query.ListQuery"
+      }
+    ],
+    "returns": "query.Page[query.OutboxItem], error",
+    "doc": "FailedChanges lists rejected changes.",
+    "example": "SyncService.FailedChanges(\"\", {}) → {items: […]}"
+  },
+  {
+    "service": "SyncService",
+    "name": "PendingChanges",
+    "params": [
+      {
+        "name": "rootID",
+        "type": "string"
+      },
+      {
+        "name": "q",
+        "type": "query.ListQuery"
+      }
+    ],
+    "returns": "query.Page[query.OutboxItem], error",
+    "doc": "PendingChanges lists unsent and in-flight changes, optionally for one match.",
+    "example": "SyncService.PendingChanges(\"\", {limit: 50}) → {items: [{op, resource_type, fields}]}"
+  },
+  {
+    "service": "SyncService",
+    "name": "Status",
+    "params": [],
+    "returns": "SyncStatus, error",
+    "doc": "Status returns the sync state with its counts.",
+    "example": "SyncService.Status() → {state: \"offline\", pending_count: 12}"
+  },
+  {
+    "service": "SyncService",
+    "name": "SyncNow",
+    "params": [],
+    "returns": "error",
+    "doc": "SyncNow starts a sync cycle (needs the backend integration).",
+    "example": "SyncService.SyncNow() → error NEEDS_CONNECTION"
+  },
+  {
+    "service": "TeamService",
+    "name": "AddPlayers",
+    "params": [
+      {
+        "name": "teamID",
+        "type": "string"
+      },
+      {
+        "name": "playerIDs",
+        "type": "[]string"
+      }
+    ],
+    "returns": "error",
+    "doc": "AddPlayers adds players in the lowest free slots, all or nothing.",
+    "example": "TeamService.AddPlayers(\"\u003cteam id\u003e\", [\"\u003cplayer id\u003e\", …]) → null"
+  },
+  {
+    "service": "TeamService",
+    "name": "Create",
+    "params": [
+      {
+        "name": "in",
+        "type": "core.TeamInput"
+      }
+    ],
+    "returns": "string, error",
+    "doc": "Create creates a team and returns its id.",
+    "example": "TeamService.Create({team_name: \"Kanpur XI\"}) → \"0193…\""
+  },
+  {
+    "service": "TeamService",
+    "name": "Delete",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      }
+    ],
+    "returns": "error",
+    "doc": "Delete deletes a team.",
+    "example": "TeamService.Delete(\"\u003cid\u003e\") → null"
+  },
+  {
+    "service": "TeamService",
+    "name": "Get",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      }
+    ],
+    "returns": "*query.TeamDetail, error",
+    "doc": "Get returns one team with its roster.",
+    "example": "TeamService.Get(\"\u003cid\u003e\") → {id, team_name, roster: […]}"
+  },
+  {
+    "service": "TeamService",
+    "name": "List",
+    "params": [
+      {
+        "name": "q",
+        "type": "query.ListQuery"
+      }
+    ],
+    "returns": "query.Page[query.TeamListItem], error",
+    "doc": "List lists teams (filters zone_id, district_id; q).",
+    "example": "TeamService.List({q: \"kanpur\"}) → {items, …}"
+  },
+  {
+    "service": "TeamService",
+    "name": "RemovePlayer",
+    "params": [
+      {
+        "name": "teamID",
+        "type": "string"
+      },
+      {
+        "name": "playerID",
+        "type": "string"
+      }
+    ],
+    "returns": "error",
+    "doc": "RemovePlayer removes a player from the roster.",
+    "example": "TeamService.RemovePlayer(\"\u003cteam id\u003e\", \"\u003cplayer id\u003e\") → null"
+  },
+  {
+    "service": "TeamService",
+    "name": "Roster",
+    "params": [
+      {
+        "name": "teamID",
+        "type": "string"
+      }
+    ],
+    "returns": "[]query.RosterEntry, error",
+    "doc": "Roster returns a team's roster.",
+    "example": "TeamService.Roster(\"\u003cteam id\u003e\") → [{slot: 1, player: {…}}]"
+  },
+  {
+    "service": "TeamService",
+    "name": "SetRosterFlags",
+    "params": [
+      {
+        "name": "teamID",
+        "type": "string"
+      },
+      {
+        "name": "playerID",
+        "type": "string"
+      },
+      {
+        "name": "captain",
+        "type": "bool"
+      },
+      {
+        "name": "keeper",
+        "type": "bool"
+      }
+    ],
+    "returns": "error",
+    "doc": "SetRosterFlags sets the default captain and wicketkeeper.",
+    "example": "TeamService.SetRosterFlags(\"\u003cteam id\u003e\", \"\u003cplayer id\u003e\", true, false) → null"
+  },
+  {
+    "service": "TeamService",
+    "name": "Update",
+    "params": [
+      {
+        "name": "id",
+        "type": "string"
+      },
+      {
+        "name": "in",
+        "type": "core.TeamInput"
+      }
+    ],
+    "returns": "error",
+    "doc": "Update edits a team.",
+    "example": "TeamService.Update(\"\u003cid\u003e\", {team_name: \"Kanpur XI\"}) → null"
+  }
+]

@@ -69,7 +69,7 @@ func run() error {
 	if app.IsDev() {
 		level = slog.LevelDebug
 	}
-	log, logCloser := logging.Setup(paths.Logs(), level)
+	log, wailsLog, logCloser := logging.Setup(paths.Logs(), level)
 	defer logCloser.Close()
 	slog.SetDefault(log)
 	log.Info("starting", "version", app.Version, "dev", app.IsDev())
@@ -90,7 +90,8 @@ func run() error {
 		Services:     services,
 		MarshalError: bindings.MarshalError,
 		Assets:       application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
-		Logger:       log,
+		Logger:       wailsLog, // WARN only: never log binding arguments or results
+		LogLevel:     slog.LevelWarn,
 		// One process per Windows user (DA13): a second launch focuses the first window.
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID: "com.upca.cricketsummary",
