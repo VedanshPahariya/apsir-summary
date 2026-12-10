@@ -171,8 +171,7 @@ func (s *AuthService) Login(_ context.Context, identifier, password string) erro
 // Logout closes the local session. Local data stays on this device.
 // Example: AuthService.Logout() → null
 func (s *AuthService) Logout(_ context.Context) error {
-	s.k.CloseUser()
-	return nil
+	return fail(s.k.SignOut())
 }
 
 // ── ReferenceService ────────────────────────────────────────────────────

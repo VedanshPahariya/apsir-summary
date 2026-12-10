@@ -1,4 +1,4 @@
-// Command gendocs generates docs/bindings.md and the developer console's
+// Command gendocs generates docs/bindings.md and docs/FORMULAS.md
 // method catalogue from the Go doc comments of internal/bindings, so the
 // UI contract has one source of truth (D10.T3.S2).
 //
@@ -8,7 +8,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -48,9 +47,7 @@ func main() {
 		os.Exit(1)
 	}
 	md := markdown(methods, services)
-	cat, _ := json.MarshalIndent(methods, "", "  ")
-	cat = append(cat, '\n')
-	outs := map[string][]byte{"docs/bindings.md": md, "frontend/src/devconsole/catalog.json": cat, "docs/FORMULAS.md": formulasDoc()}
+	outs := map[string][]byte{"docs/bindings.md": md, "docs/FORMULAS.md": formulasDoc()}
 	failed := false
 	for path, want := range outs {
 		if *check {

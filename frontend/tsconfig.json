@@ -17,7 +17,7 @@
     "noImplicitAny": true,
     "noFallthroughCasesInSwitch": true,
     "baseUrl": ".",
-    "paths": { "@/*": ["./src/*"] },
+    "paths": { "@/*": ["./src/*"], "@gen/*": ["./bindings/github.com/upca/cricketsummary/internal/*"] },
     "types": ["node"]
   },
   "include": ["src", "bindings"]

@@ -146,7 +146,7 @@ func (k *Kernel) Start(ctx context.Context) {
 	}
 	g := k.Settings.Get()
 	k.step("unlock", 30, "Checking sign-in")
-	if IsDev() && g.DevLocalUserID != "" {
+	if IsDev() && g.DevLocalUserID != "" && g.LastUserID == g.DevLocalUserID {
 		if err := k.OpenUser(ctx, g.DevLocalUserID, core.Session{UserID: g.DevLocalUserID, Roles: []string{"user"}}, true); err != nil {
 			k.Log.Error("dev profile did not open", "err", err)
 			return
@@ -398,6 +398,15 @@ func (k *Kernel) CloseUser() {
 	if err := u.DB.Close(); err != nil {
 		k.Log.Error("database close", "err", err)
 	}
+}
+
+// SignOut closes the local session (data stays on this device), forgets the
+// last user so the next launch shows sign-in, and emits LOGIN_REQUIRED.
+func (k *Kernel) SignOut() error {
+	k.CloseUser()
+	err := k.Settings.Update(func(s *platform.GlobalSettings) { s.LastUserID = "" })
+	k.setAuth(AuthStateEvent{State: StateLoginRequired})
+	return err
 }
 
 // Shutdown is the clean shutdown path (window close, log-off, shutdown):

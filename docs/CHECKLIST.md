@@ -195,11 +195,17 @@ Generated from Section 13 of the build prompt. Tick a row only when its Verify c
 ## D11 · PDF
 
 - [ ] D11.T1.S1 Library spike (11.4)
-- [ ] D11.T1.S2 Layout primitives: measured text, wrap then shrink to 7 pt, tables with repeated headers and page breaks, keep-together blocks, grids
-- [ ] D11.T2.S1 Scorecard template with every block of 11.3, in order
+  partial: go-pdf/fpdf chosen (DECISIONS); docs/spikes/pdf.md timings pending
+- [x] D11.T1.S2 Layout primitives: measured text, wrap then shrink to 7 pt, tables with repeated headers and page breaks, keep-together blocks, grids
+  ✔ fitted text shrinks to 7 pt then ellipsis; 160-row table spans 3+ pages with the header on each (pdftotext)
+- [x] D11.T2.S1 Scorecard template with every block of 11.3, in order
+  ✔ scorecard PDF contains every BE §2 block: header, innings header, batting, milestones, extras/totals, FOW grid with OG Bat, innings line, bowling with extras and totals rows, result and officials, page x of y (pdftotext)
 - [ ] D11.T2.S2 Edge fixtures from DS §15.5 and approved visual baselines
+  partial: long names, multi-page tables, 6-wicket FOW grid tested; owner card scan comparison and pixel baselines pending
 - [ ] D11.T2.S3 Export workflow (11.1) and `PdfService` binding: save dialog, filename cleaning, temp file and rename, plain errors
-- [ ] D11.T2.S4 Status label, unsynced marker and formula footer
+  partial: native save dialog, filename cleaning, temp+rename write, cancel path tested; manual locked-file check pending
+- [x] D11.T2.S4 Status label, unsynced marker and formula footer
+  ✔ status banner (DRAFT / IN PROGRESS / COMPLETED – NOT FINALIZED), "Contains changes not yet synced", formula-set footer
 
 ## D12 · Online operations and Super Admin
 
@@ -215,8 +221,11 @@ Generated from Section 13 of the build prompt. Tick a row only when its Verify c
 ## D13 · Reports
 
 - [ ] D13.T1.S1 `upca-cli seed-fake`: a small hand-checked dataset and `--large` (10,000 matches)
-- [ ] D13.T1.S2 Report queries for every `ReportService` method: SQL `GROUP BY` for sums and counts, formulas for every derived figure, only matches where `stats.match_counts` is true
-- [ ] D13.T1.S3 `ReportService` bindings and filters
+  partial: devseed/sample enters a hand-checked match through commands; --large 10,000-match seed pending
+- [x] D13.T1.S2 Report queries for every `ReportService` method: SQL `GROUP BY` for sums and counts, formulas for every derived figure, only matches where `stats.match_counts` is true
+  ✔ leaderboards, overview, months, tournaments, zone×category, players by dimension, results, data quality; numbers asserted on the hand-checked sample
+- [x] D13.T1.S3 `ReportService` bindings and filters
+  ✔ ReportService bindings with shared filters; used by Dashboard and Reports screens
 
 ## D14 · Performance and parity
 

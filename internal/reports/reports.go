@@ -363,6 +363,11 @@ func (r Reports) Bowling(ctx context.Context, f Filters, sortBy string, minBalls
 		if out[i].Wickets != out[j].Wickets {
 			return out[i].Wickets > out[j].Wickets
 		}
+		// Ties: the set's best-figures rule (more wickets, then fewer runs).
+		a, b := formulas.Figure{Wickets: out[i].Wickets, Runs: out[i].Runs}, formulas.Figure{Wickets: out[j].Wickets, Runs: out[j].Runs}
+		if s.BetterBowling(s, a, b) != s.BetterBowling(s, b, a) {
+			return s.BetterBowling(s, a, b)
+		}
 		return out[i].Player < out[j].Player
 	})
 	if limit > 0 && len(out) > limit {

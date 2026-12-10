@@ -11,7 +11,10 @@ export default defineConfig({
     strictPort: true,
   },
   resolve: {
-    alias: { "@": path.resolve(__dirname, "./src") },
+    alias: {
+      "@": path.resolve(__dirname, "./src"),
+      "@gen": path.resolve(__dirname, "./bindings/github.com/upca/cricketsummary/internal"),
+    },
   },
   plugins: [react(), tailwindcss(), wails("./bindings")],
   build: {

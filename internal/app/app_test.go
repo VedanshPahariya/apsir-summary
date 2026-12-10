@@ -245,3 +245,29 @@ func TestDevProfileRefusedInRelease(t *testing.T) {
 		t.Fatalf("release build allowed the dev profile: %v", err)
 	}
 }
+
+func TestSignOutShowsLoginAndStaysSignedOut(t *testing.T) {
+	ctx := context.Background()
+	k, _ := newKernel(t)
+	if _, err := k.StartDevProfile(ctx, "Dev", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.SignOut(); err != nil {
+		t.Fatal(err)
+	}
+	if k.AuthState().State != StateLoginRequired {
+		t.Fatalf("after sign-out: %+v", k.AuthState())
+	}
+	k2 := NewKernel(k.Paths, k.Settings, secretstore.NewMemory(), quietLog(), nil)
+	k2.Start(ctx)
+	defer k2.Shutdown()
+	if k2.AuthState().State != StateLoginRequired {
+		t.Fatalf("restart after sign-out auto-signed in: %+v", k2.AuthState())
+	}
+	// Continue offline reopens the same profile and its data.
+	id1 := k.Settings.Get().DevLocalUserID
+	id2, err := k2.StartDevProfile(ctx, "Dev", false)
+	if err != nil || id2 != id1 {
+		t.Fatalf("profile changed: %s vs %s (%v)", id1, id2, err)
+	}
+}
