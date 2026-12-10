@@ -31,6 +31,18 @@ type SlotStep struct {
 // parking one row in a free slot; when no slot is free the cycle is broken by
 // deleting one row and recreating it at its target at the end.
 func PlanSlotMoves(current, target map[string]int, maxSlot int) []SlotStep {
+	return planSlotMoves(current, target, maxSlot, true)
+}
+
+// PlanSlotMovesNoPark never parks a row in a temporary slot: every cycle is
+// broken by delete-and-recreate. Use it when each row may carry only one
+// unsent mutation (DA4): two moves of one row would be merged into one and
+// lose the parking step on the server.
+func PlanSlotMovesNoPark(current, target map[string]int) []SlotStep {
+	return planSlotMoves(current, target, 0, false)
+}
+
+func planSlotMoves(current, target map[string]int, maxSlot int, allowPark bool) []SlotStep {
 	pos := map[string]int{}
 	occ := map[int]string{}
 	for id, s := range current {
@@ -79,7 +91,7 @@ func PlanSlotMoves(current, target map[string]int, maxSlot int) []SlotStep {
 		for _, p := range pending {
 			targeted[target[p]] = true
 		}
-		for s := maxSlot; s >= 1; s-- {
+		for s := maxSlot; allowPark && s >= 1; s-- {
 			if _, taken := occ[s]; !taken && !targeted[s] {
 				free = s
 				break

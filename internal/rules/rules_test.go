@@ -407,3 +407,48 @@ func TestD3T2S5_SlotPlannerNeverCollides(t *testing.T) {
 		}
 	}
 }
+
+func TestD3T2S5_NoParkPlannerMovesEachRowAtMostOnce(t *testing.T) {
+	rng := rand.New(rand.NewSource(9))
+	for iter := 0; iter < 2000; iter++ {
+		n := 1 + rng.Intn(20)
+		slots, targets := rng.Perm(20)[:n], rng.Perm(20)[:n]
+		cur, tgt := map[string]int{}, map[string]int{}
+		for i := 0; i < n; i++ {
+			id := "r" + itoa(i)
+			cur[id], tgt[id] = slots[i]+1, targets[i]+1
+		}
+		steps := PlanSlotMovesNoPark(cur, tgt)
+		pos, occ, touched := map[string]int{}, map[int]string{}, map[string]int{}
+		for id, s := range cur {
+			pos[id], occ[s] = s, id
+		}
+		for _, st := range steps {
+			touched[st.ID]++
+			switch st.Kind {
+			case StepMove:
+				if touched[st.ID] > 1 {
+					t.Fatalf("iter %d: %s moved twice", iter, st.ID)
+				}
+				if o, ok := occ[st.Slot]; ok {
+					t.Fatalf("iter %d: collision with %s", iter, o)
+				}
+				delete(occ, pos[st.ID])
+				pos[st.ID], occ[st.Slot] = st.Slot, st.ID
+			case StepDelete:
+				delete(occ, pos[st.ID])
+				delete(pos, st.ID)
+			case StepCreate:
+				if o, ok := occ[st.Slot]; ok {
+					t.Fatalf("iter %d: create collides with %s", iter, o)
+				}
+				pos[st.ID], occ[st.Slot] = st.Slot, st.ID
+			}
+		}
+		for id, want := range tgt {
+			if pos[id] != want {
+				t.Fatalf("iter %d: %s at %d want %d", iter, id, pos[id], want)
+			}
+		}
+	}
+}
