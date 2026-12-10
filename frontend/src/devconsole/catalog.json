@@ -58,6 +58,14 @@
   },
   {
     "service": "AuthService",
+    "name": "ServerStatus",
+    "params": [],
+    "returns": "ServerStatus, error",
+    "doc": "ServerStatus reports whether online sign-in is possible.",
+    "example": "AuthService.ServerStatus() → {state: \"not_configured\", offline_available: true}"
+  },
+  {
+    "service": "AuthService",
     "name": "Session",
     "params": [],
     "returns": "SessionInfo, error",
@@ -96,6 +104,75 @@
     "returns": "string, error",
     "doc": "StartProfile opens the offline developer profile (reference data seeded,\nsnapshot marked complete). Nothing in it is ever synced.",
     "example": "DevService.StartProfile(\"Developer\", false) → \"0193…\" (user id)"
+  },
+  {
+    "service": "ExportService",
+    "name": "Export",
+    "params": [
+      {
+        "name": "req",
+        "type": "export.Request"
+      },
+      {
+        "name": "format",
+        "type": "string"
+      }
+    ],
+    "returns": "ExportResult, error",
+    "doc": "Export builds a dataset with every filtered row and saves it as \"pdf\" or\n\"xlsx\". Datasets: matches, players, teams, masters (params.kind), batting,\nbowling, results, matches_by_tournament, matches_by_zone_category,\nplayers_by (params.dimension), data_quality.",
+    "example": "ExportService.Export({dataset: \"batting\", params: {sort: \"runs\"}}, \"xlsx\") → {path: \"C:\\\\…\\\\UPCA_Batting_leaderboard.xlsx\"}"
+  },
+  {
+    "service": "ExportService",
+    "name": "ExportMatchPDF",
+    "params": [
+      {
+        "name": "matchID",
+        "type": "string"
+      }
+    ],
+    "returns": "ExportResult, error",
+    "doc": "ExportMatchPDF renders the UPCA scorecard PDF offline and saves it.",
+    "example": "ExportService.ExportMatchPDF(\"\u003cmatch\u003e\") → {path: \"C:\\\\…\\\\UPCA_Match_….pdf\"} or {cancelled: true}"
+  },
+  {
+    "service": "ExportService",
+    "name": "OpenFile",
+    "params": [
+      {
+        "name": "path",
+        "type": "string"
+      }
+    ],
+    "returns": "error",
+    "doc": "OpenFile opens an exported file with its default program.",
+    "example": "ExportService.OpenFile(\"C:\\\\…\\\\file.pdf\") → null"
+  },
+  {
+    "service": "ExportService",
+    "name": "PickFolder",
+    "params": [
+      {
+        "name": "title",
+        "type": "string"
+      }
+    ],
+    "returns": "string, error",
+    "doc": "PickFolder opens the native folder picker (\"\" when cancelled).",
+    "example": "ExportService.PickFolder(\"Export backup to\") → \"E:\\\\Backups\""
+  },
+  {
+    "service": "ExportService",
+    "name": "SuggestedFileName",
+    "params": [
+      {
+        "name": "matchID",
+        "type": "string"
+      }
+    ],
+    "returns": "string, error",
+    "doc": "SuggestedFileName returns the scorecard PDF name for a match.",
+    "example": "ExportService.SuggestedFileName(\"\u003cmatch\u003e\") → \"UPCA_Match_Kanpur_vs_Lucknow_2026-12-06.pdf\""
   },
   {
     "service": "InningsService",
@@ -772,6 +849,159 @@
     "example": "ReferenceService.List(\"districts\", false, \"\u003czone id\u003e\") → [{id, name, …}]"
   },
   {
+    "service": "ReportService",
+    "name": "BattingLeaderboard",
+    "params": [
+      {
+        "name": "f",
+        "type": "reports.Filters"
+      },
+      {
+        "name": "sort",
+        "type": "string"
+      },
+      {
+        "name": "minInnings",
+        "type": "int"
+      },
+      {
+        "name": "limit",
+        "type": "int"
+      }
+    ],
+    "returns": "[]reports.BattingRow, error",
+    "doc": "BattingLeaderboard ranks batters (sort: runs, average, strike_rate,\ninnings, hundreds, fifties, sixes, high_score). limit 0 = all.",
+    "example": "ReportService.BattingLeaderboard({}, \"runs\", 1, 10) → [{player: \"…\", runs: 412, average: {display: \"51.50\"}}]"
+  },
+  {
+    "service": "ReportService",
+    "name": "BowlingLeaderboard",
+    "params": [
+      {
+        "name": "f",
+        "type": "reports.Filters"
+      },
+      {
+        "name": "sort",
+        "type": "string"
+      },
+      {
+        "name": "minBalls",
+        "type": "int"
+      },
+      {
+        "name": "limit",
+        "type": "int"
+      }
+    ],
+    "returns": "[]reports.BowlingRow, error",
+    "doc": "BowlingLeaderboard ranks bowlers (sort: wickets, average, economy,\nstrike_rate, runs, maidens, overs). minBalls filters by legal balls.",
+    "example": "ReportService.BowlingLeaderboard({}, \"wickets\", 0, 10) → [{player: \"…\", wickets: 9, best: \"4/21\"}]"
+  },
+  {
+    "service": "ReportService",
+    "name": "DataQuality",
+    "params": [
+      {
+        "name": "f",
+        "type": "reports.Filters"
+      },
+      {
+        "name": "limit",
+        "type": "int"
+      }
+    ],
+    "returns": "[]reports.QualityIssue, error",
+    "doc": "DataQuality lists recent matches with warnings, unsynced changes or gaps.",
+    "example": "ReportService.DataQuality({}, 50) → [{title: \"A vs B\", warnings: 2, warning_codes: [\"WIDES_MISMATCH\"]}]"
+  },
+  {
+    "service": "ReportService",
+    "name": "MatchesByMonth",
+    "params": [
+      {
+        "name": "f",
+        "type": "reports.Filters"
+      }
+    ],
+    "returns": "[]reports.MonthCount, error",
+    "doc": "MatchesByMonth groups matches per month by status.",
+    "example": "ReportService.MatchesByMonth({}) → [{month: \"2026-12\", total: 4, by_status: {completed: 3}}]"
+  },
+  {
+    "service": "ReportService",
+    "name": "MatchesByTournament",
+    "params": [
+      {
+        "name": "f",
+        "type": "reports.Filters"
+      }
+    ],
+    "returns": "[]reports.Grouping, error",
+    "doc": "MatchesByTournament groups matches per tournament.",
+    "example": "ReportService.MatchesByTournament({}) → [{label: \"UP T20\", matches: 8, completed: 6}]"
+  },
+  {
+    "service": "ReportService",
+    "name": "MatchesByZoneCategory",
+    "params": [
+      {
+        "name": "f",
+        "type": "reports.Filters"
+      }
+    ],
+    "returns": "[]reports.Grouping, error",
+    "doc": "MatchesByZoneCategory groups matches per zone and competition category.",
+    "example": "ReportService.MatchesByZoneCategory({}) → [{label: \"Kanpur Zone\", secondary: \"Zone\", matches: 5}]"
+  },
+  {
+    "service": "ReportService",
+    "name": "Overview",
+    "params": [
+      {
+        "name": "f",
+        "type": "reports.Filters"
+      }
+    ],
+    "returns": "reports.Overview, error",
+    "doc": "Overview returns the dashboard headline numbers.",
+    "example": "ReportService.Overview({zone_id: \"…\"}) → {matches: 12, matches_by_status: {…}, runs_scored: 2140}"
+  },
+  {
+    "service": "ReportService",
+    "name": "PlayersBy",
+    "params": [
+      {
+        "name": "dimension",
+        "type": "string"
+      },
+      {
+        "name": "teamID",
+        "type": "string"
+      }
+    ],
+    "returns": "[]reports.Count, error",
+    "doc": "PlayersBy counts players by district, zone, batting_style, bowling_type\nor player_type, optionally within one team's roster.",
+    "example": "ReportService.PlayersBy(\"district\", \"\") → [{label: \"Kanpur Nagar\", count: 40}]"
+  },
+  {
+    "service": "ReportService",
+    "name": "Results",
+    "params": [
+      {
+        "name": "f",
+        "type": "reports.Filters"
+      },
+      {
+        "name": "limit",
+        "type": "int"
+      }
+    ],
+    "returns": "[]reports.Result, error",
+    "doc": "Results lists match results, newest first.",
+    "example": "ReportService.Results({}, 10) → [{team_a, team_b, winner: \"…\", margin: \"4 wickets\"}]"
+  },
+  {
     "service": "SettingsService",
     "name": "BackupNow",
     "params": [],
@@ -824,6 +1054,27 @@
     "returns": "store.Manifest, error",
     "doc": "RestoreBackup restores a backup (current data is kept in quarantine).",
     "example": "SettingsService.RestoreBackup(\"\u003cbackup id\u003e\") → {id, kind, …}"
+  },
+  {
+    "service": "SettingsService",
+    "name": "SetUIPrefs",
+    "params": [
+      {
+        "name": "p",
+        "type": "UIPrefs"
+      }
+    ],
+    "returns": "error",
+    "doc": "SetUIPrefs saves UI choices.",
+    "example": "SettingsService.SetUIPrefs({theme: \"dark\"}) → null"
+  },
+  {
+    "service": "SettingsService",
+    "name": "UIPrefs",
+    "params": [],
+    "returns": "UIPrefs, error",
+    "doc": "UIPrefs returns the remembered UI choices.",
+    "example": "SettingsService.UIPrefs() → {theme: \"light\"}"
   },
   {
     "service": "SyncService",

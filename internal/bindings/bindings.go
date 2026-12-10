@@ -80,6 +80,7 @@ func Services(k *app.Kernel) []application.Service {
 		application.NewService(&MatchService{b}), application.NewService(&InningsService{b}),
 		application.NewService(&SyncService{b}), application.NewService(&SettingsService{b}),
 		application.NewService(&RecoveryService{b}), application.NewService(&DevService{b}),
+		application.NewService(&ReportService{b}), application.NewService(&ExportService{b}),
 	}
 }
 
@@ -87,7 +88,8 @@ func Services(k *app.Kernel) []application.Service {
 func All(k *app.Kernel) []any {
 	b := base{k: k}
 	return []any{&AppService{b}, &AuthService{b}, &ReferenceService{b}, &MasterService{b}, &PlayerService{b}, &TeamService{b},
-		&MatchService{b}, &InningsService{b}, &SyncService{b}, &SettingsService{b}, &RecoveryService{b}, &DevService{b}}
+		&MatchService{b}, &InningsService{b}, &SyncService{b}, &SettingsService{b}, &RecoveryService{b}, &DevService{b},
+		&ReportService{b}, &ExportService{b}}
 }
 
 // ── AppService ──────────────────────────────────────────────────────────

@@ -57,3 +57,19 @@ export function ExportBackup(backupID: string, destDir: string): $CancellablePro
 export function RestoreBackup(backupID: string): $CancellablePromise<store$0.Manifest> {
     return $Call.ByID(749370978, backupID);
 }
+
+/**
+ * SetUIPrefs saves UI choices.
+ * Example: SettingsService.SetUIPrefs({theme: "dark"}) → null
+ */
+export function SetUIPrefs(p: $models.UIPrefs): $CancellablePromise<void> {
+    return $Call.ByID(1561855978, p);
+}
+
+/**
+ * UIPrefs returns the remembered UI choices.
+ * Example: SettingsService.UIPrefs() → {theme: "light"}
+ */
+export function UIPrefs(): $CancellablePromise<$models.UIPrefs> {
+    return $Call.ByID(4194562);
+}

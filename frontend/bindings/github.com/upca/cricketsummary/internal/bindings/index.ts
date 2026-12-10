@@ -4,12 +4,14 @@
 import * as AppService from "./appservice.js";
 import * as AuthService from "./authservice.js";
 import * as DevService from "./devservice.js";
+import * as ExportService from "./exportservice.js";
 import * as InningsService from "./inningsservice.js";
 import * as MasterService from "./masterservice.js";
 import * as MatchService from "./matchservice.js";
 import * as PlayerService from "./playerservice.js";
 import * as RecoveryService from "./recoveryservice.js";
 import * as ReferenceService from "./referenceservice.js";
+import * as ReportService from "./reportservice.js";
 import * as SettingsService from "./settingsservice.js";
 import * as SyncService from "./syncservice.js";
 import * as TeamService from "./teamservice.js";
@@ -17,12 +19,14 @@ export {
     AppService,
     AuthService,
     DevService,
+    ExportService,
     InningsService,
     MasterService,
     MatchService,
     PlayerService,
     RecoveryService,
     ReferenceService,
+    ReportService,
     SettingsService,
     SyncService,
     TeamService
@@ -30,9 +34,12 @@ export {
 
 export type {
     DatabaseInfo,
+    ExportResult,
     RecoveryState,
+    ServerStatus,
     SessionInfo,
     StartupState,
     SyncStatus,
+    UIPrefs,
     VersionInfo
 } from "./models.js";

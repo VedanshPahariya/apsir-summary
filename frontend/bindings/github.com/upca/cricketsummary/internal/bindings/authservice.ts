@@ -33,6 +33,14 @@ export function Logout(): $CancellablePromise<void> {
 }
 
 /**
+ * ServerStatus reports whether online sign-in is possible.
+ * Example: AuthService.ServerStatus() → {state: "not_configured", offline_available: true}
+ */
+export function ServerStatus(): $CancellablePromise<$models.ServerStatus> {
+    return $Call.ByID(1073611600);
+}
+
+/**
  * Session returns the signed-in user.
  * Example: AuthService.Session() → {user_id: "0193…", roles: ["user"]}
  */

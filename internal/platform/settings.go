@@ -27,6 +27,7 @@ type GlobalSettings struct {
 	LogLevel       string           `json:"log_level,omitempty"`
 	Window         *WindowPlacement `json:"window,omitempty"`
 	DevLocalUserID string           `json:"dev_local_user_id,omitempty"` // dev builds only (Q-D11)
+	Theme          string           `json:"theme,omitempty"`             // "light" | "dark" | "system"
 }
 
 // SettingsStore loads and atomically saves settings.json.

@@ -9,6 +9,8 @@ import (
 	"io/fs"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -16,6 +18,7 @@ import (
 	"github.com/upca/cricketsummary/internal/app"
 	"github.com/upca/cricketsummary/internal/apperr"
 	"github.com/upca/cricketsummary/internal/core"
+	"github.com/upca/cricketsummary/internal/export"
 	"github.com/upca/cricketsummary/internal/logging"
 	"github.com/upca/cricketsummary/internal/platform"
 	"github.com/upca/cricketsummary/internal/platform/secretstore"
@@ -190,5 +193,44 @@ func TestD10T2S2_ServicesEndToEnd(t *testing.T) {
 	ref, err := (&ReferenceService{b}).All(ctx, false)
 	if err != nil || len(ref.ResultTypes) != 6 {
 		t.Fatalf("reference %v", err)
+	}
+}
+
+func TestExportServiceWritesAndCancels(t *testing.T) {
+	ctx := context.Background()
+	k := kernel(t)
+	b := base{k: k}
+	if _, err := (&DevService{b}).StartProfile(ctx, "T", false); err != nil {
+		t.Fatal(err)
+	}
+	r, err := (&DevService{b}).SeedFakeData(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	old := saveDialog
+	defer func() { saveDialog = old }()
+	saveDialog = func(name, _, _ string) (string, error) { return filepath.Join(dir, name), nil }
+	es := &ExportService{b}
+	res, err := es.ExportMatchPDF(ctx, r.MatchID)
+	if err != nil || res.Cancelled || !strings.HasSuffix(res.Path, ".pdf") {
+		t.Fatalf("pdf export %+v %v", res, err)
+	}
+	if st, err := os.Stat(res.Path); err != nil || st.Size() < 1000 {
+		t.Fatalf("pdf not written: %v", err)
+	}
+	res, err = es.Export(ctx, export.Request{Dataset: "batting"}, "xlsx")
+	if err != nil || res.Rows == 0 {
+		t.Fatalf("xlsx export %+v %v", res, err)
+	}
+	saveDialog = func(string, string, string) (string, error) { return "", nil }
+	if res, err := es.Export(ctx, export.Request{Dataset: "matches"}, "pdf"); err != nil || !res.Cancelled {
+		t.Fatalf("cancel %+v %v", res, err)
+	}
+	if err := (&SettingsService{b}).SetUIPrefs(ctx, UIPrefs{Theme: "dark"}); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := (&SettingsService{b}).UIPrefs(ctx); p.Theme != "dark" {
+		t.Fatalf("theme %+v", p)
 	}
 }

@@ -21,12 +21,33 @@ export interface DatabaseInfo {
 }
 
 /**
+ * ExportResult says where a file was written, or that the user cancelled.
+ */
+export interface ExportResult {
+    "path": string;
+    "cancelled": boolean;
+    "rows": number;
+}
+
+/**
  * RecoveryState is the recovery screen's data.
  */
 export interface RecoveryState {
     "auth": app$0.AuthStateEvent;
     "health": app$0.DBHealthEvent;
     "backups": store$0.Manifest[] | null;
+}
+
+/**
+ * ServerStatus describes the backend connection for the login screen.
+ */
+export interface ServerStatus {
+    /**
+     * not_configured | unreachable | online
+     */
+    "state": string;
+    "message": string;
+    "offline_available": boolean;
 }
 
 /**
@@ -58,6 +79,16 @@ export interface SyncStatus {
     "failed_count": number;
     "review_count": number;
     "last_success_at": string | null;
+}
+
+/**
+ * UIPrefs are remembered UI choices (global, before sign-in too).
+ */
+export interface UIPrefs {
+    /**
+     * light | dark | system
+     */
+    "theme": string;
 }
 
 /**
