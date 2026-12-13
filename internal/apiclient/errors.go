@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -42,6 +43,26 @@ func (e *NetError) Unwrap() error { return e.Err }
 func IsNetwork(err error) bool {
 	var ne *NetError
 	return errors.As(err, &ne)
+}
+
+// NotSent reports whether a network error happened before the request could
+// reach the server: no server address, a failed DNS lookup, or a refused or
+// unreachable connection. Anything else (a timeout or a dropped connection
+// after the request was written) may have been processed by the server.
+func NotSent(err error) bool {
+	var ne *NetError
+	if !errors.As(err, &ne) {
+		return false
+	}
+	if ne.Op == "config" {
+		return true
+	}
+	var dns *net.DNSError
+	if errors.As(err, &dns) {
+		return true
+	}
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "dial"
 }
 
 // AsAPI returns the *APIError in err, or nil.

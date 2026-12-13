@@ -24,6 +24,11 @@ type rig struct {
 	ends  []SessionEnd
 	endMu sync.Mutex
 	endCh chan SessionEnd
+	// baseURL overrides the server address when set (an unreachable server).
+	baseURL func() string
+	// replaySleep drives background refresh replays; nil turns them off so
+	// tests stay deterministic.
+	replaySleep func(context.Context, time.Duration) error
 }
 
 func newRig(t *testing.T, users ...*fakebe.User) *rig {
@@ -43,10 +48,18 @@ func newRig(t *testing.T, users ...*fakebe.User) *rig {
 }
 
 func (r *rig) manager() *Manager {
-	api := apiclient.New(apiclient.Config{BaseURL: r.be.BaseURL, AppVersion: "test", SyncSchema: 1, RetryTries: 1,
+	base := r.be.BaseURL
+	if r.baseURL != nil {
+		base = r.baseURL
+	}
+	api := apiclient.New(apiclient.Config{BaseURL: base, AppVersion: "test", SyncSchema: 1, RetryTries: 1,
 		Sleep: func(context.Context, time.Duration) error { return nil }})
+	sleep := r.replaySleep
+	if sleep == nil {
+		sleep = func(context.Context, time.Duration) error { return errors.New("replays off in this test") }
+	}
 	m := New(Config{API: api, Secrets: r.sec, Settings: r.set, Clock: r.clk, AppVersion: "test", HealthTimeout: time.Second,
-		OnSessionEnd: func(e SessionEnd) { r.endCh <- e }})
+		OnSessionEnd: func(e SessionEnd) { r.endCh <- e }, Sleep: sleep})
 	return m
 }
 
@@ -190,13 +203,129 @@ func TestD6T2S2_InterruptedRefresh(t *testing.T) {
 	if r.be.Calls["POST /auth/refresh"] != 2 {
 		t.Fatalf("refresh calls = %d", r.be.Calls["POST /auth/refresh"])
 	}
-	// After 100 s a pending refresh is abandoned: login required, no retry.
+	// After the replay window the app asks again with a new request id and
+	// the server decides. Here the server had rotated the token, so it reports
+	// the reuse and the session ends (the server's decision, not a guess).
 	m2 := r.manager()
 	r.be.DropRefreshResponse = true
 	_, _ = m2.Startup(ctx)
 	r.clk.Advance(101 * time.Second)
-	if _, err := m2.AccessToken(ctx); !errors.Is(err, ErrRefreshUnknown) {
-		t.Fatalf("stale pending refresh retried: %v", err)
+	_, err := m2.AccessToken(ctx)
+	if !apiclient.HasCode(err, "REFRESH_REUSED") {
+		t.Fatalf("stale pending refresh: %v", err)
+	}
+	select {
+	case e := <-r.endCh:
+		if e.Code != "REFRESH_REUSED" {
+			t.Fatalf("session end: %+v", e)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no session end reported")
+	}
+}
+
+// A refresh that never reached the server (connection refused) must not
+// cost the session: the marker is cleared and a later refresh succeeds,
+// however long after.
+func TestRefreshNotSentKeepsSession(t *testing.T) {
+	r := newRig(t, plain)
+	ctx := context.Background()
+	m := r.manager()
+	if _, err := m.Login(ctx, "scorer", "secret123"); err != nil {
+		t.Fatal(err)
+	}
+	down := true
+	r.baseURL = func() string {
+		if down {
+			return "http://127.0.0.1:1/api/v1"
+		}
+		return r.be.BaseURL()
+	}
+	m2 := r.manager()
+	if out, err := m2.Startup(ctx); err != nil || out.State != StateReadyOffline {
+		t.Fatalf("offline start: %+v %v", out, err)
+	}
+	if _, err := m2.AccessToken(ctx); !apiclient.IsNetwork(err) {
+		t.Fatalf("refresh with the server down: %v", err)
+	}
+	m2.mu.Lock()
+	pending := m2.sess != nil && m2.sess.Pending != nil
+	m2.mu.Unlock()
+	if pending || !m2.HasSession() {
+		t.Fatalf("pending=%v session=%v after a request that was never sent", pending, m2.HasSession())
+	}
+	r.clk.Advance(10 * time.Minute)
+	down = false
+	if _, err := m2.AccessToken(ctx); err != nil {
+		t.Fatalf("refresh once the server is back: %v", err)
+	}
+	select {
+	case e := <-r.endCh:
+		t.Fatalf("session ended: %+v", e)
+	default:
+	}
+}
+
+// A refresh whose answer was lost is replayed in the background with the
+// same request id, so the rotated token is recovered and nobody is signed out.
+func TestRefreshReplaysLostAnswer(t *testing.T) {
+	r := newRig(t, plain)
+	ctx := context.Background()
+	if _, err := r.manager().Login(ctx, "scorer", "secret123"); err != nil {
+		t.Fatal(err)
+	}
+	r.replaySleep = func(context.Context, time.Duration) error { return nil }
+	m := r.manager()
+	r.be.DropRefreshResponse = true
+	if _, err := m.Startup(ctx); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		m.mu.Lock()
+		done := m.sess != nil && m.sess.Pending == nil && m.access != ""
+		m.mu.Unlock()
+		if done {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("lost refresh answer was not replayed")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	calls := r.be.Calls["POST /auth/refresh"]
+	if _, err := m.AccessToken(ctx); err != nil {
+		t.Fatalf("token after replay: %v", err)
+	}
+	if r.be.Calls["POST /auth/refresh"] != calls {
+		t.Fatal("a fresh token caused another refresh")
+	}
+	select {
+	case e := <-r.endCh:
+		t.Fatalf("session ended: %+v", e)
+	default:
+	}
+}
+
+// A caller that gives up does not abandon the refresh half-way.
+func TestRefreshIgnoresCallerCancel(t *testing.T) {
+	r := newRig(t, plain)
+	ctx := context.Background()
+	m := r.manager()
+	if _, err := m.Login(ctx, "scorer", "secret123"); err != nil {
+		t.Fatal(err)
+	}
+	r.clk.Advance(61 * time.Minute)
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := m.AccessToken(cancelled); err != nil {
+		t.Fatalf("refresh with a cancelled caller: %v", err)
+	}
+	m.mu.Lock()
+	pending := m.sess.Pending
+	m.mu.Unlock()
+	if pending != nil {
+		t.Fatal("pending marker left behind")
 	}
 }
 

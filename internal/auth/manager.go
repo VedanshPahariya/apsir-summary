@@ -9,6 +9,7 @@ import (
 	"maps"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -59,7 +60,15 @@ var (
 	ErrClockRollback   = clock.ErrClockRollback
 	errNoSession       = errors.New("no session")
 	refreshReplayLimit = 100 * time.Second
+	// refreshTimeout bounds one refresh call. It runs on its own context, so
+	// a caller that gives up (a short health probe, a closed screen) never
+	// abandons a refresh half-way.
+	refreshTimeout = 30 * time.Second
 )
+
+// replayDelays are the waits before each background replay of a refresh
+// whose answer was lost; they all fall inside the server's replay window.
+var replayDelays = []time.Duration{2 * time.Second, 5 * time.Second, 10 * time.Second, 20 * time.Second, 30 * time.Second}
 
 // SessionEnd is reported when the server ends the session (desktop §3.4).
 type SessionEnd struct {
@@ -83,6 +92,9 @@ type Config struct {
 	OnSessionEnd func(SessionEnd)
 	// HealthTimeout bounds the startup connectivity probe (3 s).
 	HealthTimeout time.Duration
+	// Sleep waits between background refresh replays; nil uses real time.
+	// Tests pass their own. Returning an error stops the replays.
+	Sleep func(context.Context, time.Duration) error
 }
 
 // Manager owns the signed-in session. It implements apiclient.Credentials.
@@ -106,8 +118,9 @@ type Manager struct {
 	chUser     *apiclient.User
 	upgradeMsg string
 
-	refreshMu sync.Mutex // single flight
-	tgl       sync.Mutex // guards tg
+	refreshMu sync.Mutex  // single flight
+	replaying atomic.Bool // a background replay of a lost refresh is running
+	tgl       sync.Mutex  // guards tg
 }
 
 // New builds a Manager and installs it as the client's credentials.
@@ -675,40 +688,47 @@ func (m *Manager) refresh(ctx context.Context, rejected string) error {
 	}
 
 	now := m.cfg.Clock.Now()
-	if sess.Pending != nil {
-		if now.Sub(sess.Pending.StartedAt) > refreshReplayLimit {
-			// Retrying now would look like token theft: require login.
-			m.cfg.Log.Warn("REFRESH_OUTCOME_UNKNOWN")
-			m.endSession(SessionEnd{UserID: uid, Code: "REFRESH_OUTCOME_UNKNOWN"})
-			return ErrRefreshUnknown
-		}
-	} else {
+	if sess.Pending != nil && now.Sub(sess.Pending.StartedAt) > refreshReplayLimit {
+		// The server keeps a refresh answer for 120 s, so a replay is no longer
+		// possible. Ask again with a new request id and let the server decide:
+		// if the lost request never reached it, the old token is still current
+		// and this succeeds; if it was processed, the server reports the reuse
+		// and ends the session, exactly as before.
+		m.cfg.Log.Warn("refresh answer lost; asking again with a new request id")
+		sess.Pending = nil
+	}
+	firstSend := sess.Pending == nil
+	if firstSend {
 		sess.Pending = &PendingRefresh{RequestID: uuid.Must(uuid.NewV7()).String(), StartedAt: now}
 		if err := m.sec.putJSON(userKey(uid, "session"), &sess); err != nil {
 			return err
 		}
-		m.mu.Lock()
-		if m.sess != nil {
-			m.sess.Pending = sess.Pending
-		}
-		m.mu.Unlock()
+		m.setPending(uid, sess.Pending)
 	}
 
-	t, _, err := m.cfg.API.Refresh(ctx, sess.RefreshToken, sess.Pending.RequestID, dev.DeviceUUID)
+	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
+	t, _, err := m.cfg.API.Refresh(rctx, sess.RefreshToken, sess.Pending.RequestID, dev.DeviceUUID)
+	cancel()
 	if err != nil {
-		if apiclient.IsNetwork(err) || ctx.Err() != nil {
+		if apiclient.IsNetwork(err) {
 			m.SetOnline(false)
+			if firstSend && apiclient.NotSent(err) {
+				// The request never left this computer: nothing to replay.
+				sess.Pending = nil
+				_ = m.sec.putJSON(userKey(uid, "session"), &sess)
+				m.setPending(uid, nil)
+			} else {
+				// The answer may have been lost after the server rotated the
+				// token: replay the same request id soon, inside the window.
+				m.replaySoon(uid)
+			}
 			return err
 		}
 		ae := apiclient.AsAPI(err)
 		// The server answered: the pending marker is resolved either way.
 		sess.Pending = nil
 		_ = m.sec.putJSON(userKey(uid, "session"), &sess)
-		m.mu.Lock()
-		if m.sess != nil {
-			m.sess.Pending = nil
-		}
-		m.mu.Unlock()
+		m.setPending(uid, nil)
 		if ae != nil {
 			switch ae.Code {
 			case "SESSION_REVOKED", "REFRESH_REUSED", "UNAUTHENTICATED", "INVALID_REFRESH_TOKEN":
@@ -742,6 +762,54 @@ func (m *Manager) refresh(ctx context.Context, rejected string) error {
 		m.acceptGrant(t.OfflineGrant)
 	}
 	return nil
+}
+
+// setPending mirrors the persisted pending marker in memory.
+func (m *Manager) setPending(uid string, p *PendingRefresh) {
+	m.mu.Lock()
+	if m.sess != nil && m.userID == uid {
+		m.sess.Pending = p
+	}
+	m.mu.Unlock()
+}
+
+// replaySoon replays a refresh whose answer was lost, with the same request
+// id, a few times inside the server's replay window, so a network blip at
+// the moment the access token renews does not cost the session. Only one
+// replay loop runs at a time; it stops once any refresh resolves the marker.
+func (m *Manager) replaySoon(uid string) {
+	if !m.replaying.CompareAndSwap(false, true) {
+		return
+	}
+	sleep := m.cfg.Sleep
+	if sleep == nil {
+		sleep = func(ctx context.Context, d time.Duration) error {
+			select {
+			case <-time.After(d):
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
+	go func() {
+		defer m.replaying.Store(false)
+		for _, d := range replayDelays {
+			if err := sleep(context.Background(), d); err != nil {
+				return
+			}
+			m.mu.Lock()
+			pending := m.sess != nil && m.userID == uid && m.sess.Pending != nil
+			m.mu.Unlock()
+			if !pending {
+				return
+			}
+			err := m.refresh(context.Background(), "")
+			if err == nil || !apiclient.IsNetwork(err) {
+				return
+			}
+		}
+	}()
 }
 
 func codeOr(c, d string) string {
