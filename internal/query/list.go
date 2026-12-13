@@ -71,6 +71,14 @@ func clampLimit(n int) int {
 type sortSpec struct {
 	expr string
 	desc bool
+	tie  string // unique tie-break column; "x.id" when empty
+}
+
+func (s sortSpec) tieCol() string {
+	if s.tie == "" {
+		return "x.id"
+	}
+	return s.tie
 }
 
 type cursor struct {
@@ -110,7 +118,7 @@ func pageSQL(where []string, args []any, s sortSpec, c *cursor) ([]string, []any
 	if s.desc {
 		op = "<"
 	}
-	where = append(where, "("+s.expr+" "+op+" ? OR ("+s.expr+" = ? AND x.id "+op+" ?))")
+	where = append(where, "("+s.expr+" "+op+" ? OR ("+s.expr+" = ? AND "+s.tieCol()+" "+op+" ?))")
 	return where, append(args, c.K, c.K, c.I)
 }
 
@@ -119,7 +127,7 @@ func orderSQL(s sortSpec) string {
 	if s.desc {
 		dir = "DESC"
 	}
-	return " ORDER BY " + s.expr + " " + dir + ", x.id " + dir
+	return " ORDER BY " + s.expr + " " + dir + ", " + s.tieCol() + " " + dir
 }
 
 func pickSort(allowed map[string]sortSpec, key, def string) (sortSpec, string, error) {

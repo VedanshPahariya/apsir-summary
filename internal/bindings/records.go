@@ -46,6 +46,17 @@ func (s *MasterService) Create(ctx context.Context, kind string, in core.MasterI
 	return id, fail(err)
 }
 
+// ResolveOrCreate returns the existing ground/umpire/referee/scorer with the
+// same normalized name, or creates it. Example: MasterService.ResolveOrCreate("umpire", {name: "R. Kumar"}) → {id: "0193…", created: true}
+func (s *MasterService) ResolveOrCreate(ctx context.Context, kind string, in core.ResolveMasterInput) (core.ResolveResult, error) {
+	e, err := s.env()
+	if err != nil {
+		return core.ResolveResult{}, err
+	}
+	r, err := e.ResolveMaster(ctx, kind, in)
+	return r, fail(err)
+}
+
 // Update renames a ground, umpire, referee or scorer.
 // Example: MasterService.Update("ground", "<id>", {name: "Kamla Club"}) → null
 func (s *MasterService) Update(ctx context.Context, kind, id string, in core.MasterInput) error {
@@ -65,6 +76,18 @@ func (s *MasterService) CreateTournament(ctx context.Context, in core.Tournament
 	}
 	id, err := e.CreateTournament(ctx, in)
 	return id, fail(err)
+}
+
+// ResolveOrCreateTournament returns the existing tournament with the same
+// normalized name, or creates it from the given fields.
+// Example: MasterService.ResolveOrCreateTournament({name: "UP T20", competition_category_id: "…"}) → {id: "0193…", created: true}
+func (s *MasterService) ResolveOrCreateTournament(ctx context.Context, in core.ResolveTournamentInput) (core.ResolveResult, error) {
+	e, err := s.env()
+	if err != nil {
+		return core.ResolveResult{}, err
+	}
+	r, err := e.ResolveTournament(ctx, in)
+	return r, fail(err)
 }
 
 // UpdateTournament edits a tournament.
@@ -206,6 +229,29 @@ func (s *TeamService) Create(ctx context.Context, in core.TeamInput) (string, er
 		return "", err
 	}
 	id, err := e.CreateTeam(ctx, in)
+	return id, fail(err)
+}
+
+// ResolveOrCreate returns the existing team with the same normalized name,
+// or creates it. Example: TeamService.ResolveOrCreate({team_name: "Kanpur XI"}) → {id: "0193…", created: true}
+func (s *TeamService) ResolveOrCreate(ctx context.Context, in core.ResolveTeamInput) (core.ResolveResult, error) {
+	e, err := s.env()
+	if err != nil {
+		return core.ResolveResult{}, err
+	}
+	r, err := e.ResolveTeam(ctx, in)
+	return r, fail(err)
+}
+
+// CreatePlayerForTeam creates a player and adds them to the team's roster in
+// one transaction, returning the player id.
+// Example: TeamService.CreatePlayerForTeam("<team id>", "<uuid>", {name: "Ravi Kumar", district_id: "…", player_type_id: "…", age: 21}) → "0193…"
+func (s *TeamService) CreatePlayerForTeam(ctx context.Context, teamID, playerID string, in core.PlayerInput) (string, error) {
+	e, err := s.env()
+	if err != nil {
+		return "", err
+	}
+	id, err := e.CreatePlayerForTeam(ctx, teamID, playerID, in)
 	return id, fail(err)
 }
 

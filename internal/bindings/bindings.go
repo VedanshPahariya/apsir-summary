@@ -79,8 +79,9 @@ func Services(k *app.Kernel) []application.Service {
 		application.NewService(&PlayerService{b}), application.NewService(&TeamService{b}),
 		application.NewService(&MatchService{b}), application.NewService(&InningsService{b}),
 		application.NewService(&SyncService{b}), application.NewService(&SettingsService{b}),
-		application.NewService(&RecoveryService{b}), application.NewService(&DevService{b}),
-		application.NewService(&ReportService{b}), application.NewService(&ExportService{b}),
+		application.NewService(&RecoveryService{b}), application.NewService(&ReportService{b}),
+		application.NewService(&ExportService{b}), application.NewService(&TwoFactorService{b}),
+		application.NewService(&DeviceService{b}), application.NewService(&AdminService{b}),
 	}
 }
 
@@ -88,8 +89,8 @@ func Services(k *app.Kernel) []application.Service {
 func All(k *app.Kernel) []any {
 	b := base{k: k}
 	return []any{&AppService{b}, &AuthService{b}, &ReferenceService{b}, &MasterService{b}, &PlayerService{b}, &TeamService{b},
-		&MatchService{b}, &InningsService{b}, &SyncService{b}, &SettingsService{b}, &RecoveryService{b}, &DevService{b},
-		&ReportService{b}, &ExportService{b}}
+		&MatchService{b}, &InningsService{b}, &SyncService{b}, &SettingsService{b}, &RecoveryService{b},
+		&ReportService{b}, &ExportService{b}, &TwoFactorService{b}, &DeviceService{b}, &AdminService{b}}
 }
 
 // ── AppService ──────────────────────────────────────────────────────────
@@ -113,14 +114,14 @@ func (s *AppService) StartupState(_ context.Context) (StartupState, error) {
 // VersionInfo describes this build.
 type VersionInfo struct {
 	Version    string `json:"version"`
-	DevMode    bool   `json:"dev_mode"`
 	FormulaSet string `json:"formula_set"`
+	ServerURL  string `json:"server_url"`
 }
 
 // VersionInfo returns the build version and mode.
-// Example: AppService.VersionInfo() → {version: "0.1.0-dev", dev_mode: true}
+// Example: AppService.VersionInfo() → {version: "0.1.0-dev", formula_set: "be_v1", server_url: "http://localhost:8000/api/v1"}
 func (s *AppService) VersionInfo(_ context.Context) (VersionInfo, error) {
-	return VersionInfo{Version: app.Version, DevMode: app.IsDev(), FormulaSet: formulaSetID()}, nil
+	return VersionInfo{Version: app.Version, FormulaSet: formulaSetID(), ServerURL: s.k.BaseURL()}, nil
 }
 
 // DatabaseHealth returns the db:health state.
@@ -133,45 +134,6 @@ func (s *AppService) DatabaseHealth(_ context.Context) (app.DBHealthEvent, error
 // Example: AppService.OpenLogsFolder() → null
 func (s *AppService) OpenLogsFolder(_ context.Context) error {
 	return fail(openPath(s.k.LogsDir()))
-}
-
-// ── AuthService ─────────────────────────────────────────────────────────
-
-// AuthService covers sign-in. Online login, 2FA and offline unlock arrive
-// with the Laravel integration (D6); today it reports the session.
-type AuthService struct{ base }
-
-// SessionInfo is the signed-in user without any secret.
-type SessionInfo struct {
-	UserID     string   `json:"user_id"`
-	Roles      []string `json:"roles"`
-	SuperAdmin bool     `json:"super_admin"`
-	Developer  bool     `json:"developer_profile"`
-	State      string   `json:"state"`
-}
-
-// Session returns the signed-in user.
-// Example: AuthService.Session() → {user_id: "0193…", roles: ["user"]}
-func (s *AuthService) Session(_ context.Context) (SessionInfo, error) {
-	u, err := s.user()
-	if err != nil {
-		return SessionInfo{State: s.k.AuthState().State}, nil
-	}
-	return SessionInfo{UserID: u.UserID, Roles: u.Session.Roles, SuperAdmin: u.Session.SuperAdmin(), Developer: u.Dev, State: s.k.AuthState().State}, nil
-}
-
-// Login signs in against the server. Not available until the backend
-// integration is enabled.
-// Example: AuthService.Login("9876543210", "secret") → error NEEDS_CONNECTION
-func (s *AuthService) Login(_ context.Context, identifier, password string) error {
-	_, _ = identifier, password
-	return apperr.WithMessage(apperr.NeedsConnection, "Online sign-in is not enabled in this build yet. Use the developer profile.")
-}
-
-// Logout closes the local session. Local data stays on this device.
-// Example: AuthService.Logout() → null
-func (s *AuthService) Logout(_ context.Context) error {
-	return fail(s.k.SignOut())
 }
 
 // ── ReferenceService ────────────────────────────────────────────────────

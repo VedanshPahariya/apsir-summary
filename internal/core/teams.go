@@ -121,6 +121,73 @@ func (e *Env) AddPlayers(ctx context.Context, teamID string, playerIDs []string)
 	})
 }
 
+// CreatePlayerForTeam creates a player and puts them on the team's roster in
+// the lowest free slot, in one transaction (the squad picker's add-player).
+// playerID is the client-generated id for the create intent: retrying with
+// the same id after an ambiguous failure returns the same player (adding the
+// roster slot if that part had not committed). A full roster (BE §9.7)
+// rejects before anything is inserted.
+func (e *Env) CreatePlayerForTeam(ctx context.Context, teamID, playerID string, in PlayerInput) (string, error) {
+	in = in.norm()
+	var c rules.Collector
+	checkClientID(&c, playerID)
+	if err := c.Err(); err != nil {
+		return "", err
+	}
+	id := playerID
+	err := e.Exec(ctx, func(w *Writer) error {
+		if _, err := w.requireParentEditable("teams", teamID); err != nil {
+			return err
+		}
+		ros, err := w.roster(teamID)
+		if err != nil {
+			return err
+		}
+		if id == "" {
+			id = w.NewID()
+		}
+		if _, onRoster := ros[id]; onRoster {
+			return nil // retry of a committed intent
+		}
+		existing := map[string]int{}
+		for pid, r := range ros {
+			existing[pid] = int(asInt(r["slot"]))
+		}
+		slots, err := rules.PlanSlotAdd(rules.CodeTeamFull, "player_ids", existing, []string{id})
+		if err != nil {
+			return err
+		}
+		if row, err := w.Get("players", id); err != nil {
+			return err
+		} else if row != nil && row["deleted_at"] == nil {
+			// Player exists (earlier attempt) but is not rostered: just add the slot.
+			return w.Create("team_players", w.NewID(), map[string]any{"team_id": teamID, "player_id": id, "slot": slots[id],
+				"is_default_captain": 0, "is_default_wicketkeeper": 0})
+		}
+		ref, err := w.loadRefData()
+		if err != nil {
+			return err
+		}
+		if err := rules.ValidatePlayer(in.rules(), nil, ref, w.today()); err != nil {
+			return err
+		}
+		cols := in.cols()
+		cols["display_name"] = in.Name // plain until the server allocates the real display name (BE §9.6)
+		if err := w.Create("players", id, cols); err != nil {
+			return err
+		}
+		if err := w.syncBowlingTypes(id, in.BowlingTypeIDs); err != nil {
+			return err
+		}
+		return w.Create("team_players", w.NewID(), map[string]any{"team_id": teamID, "player_id": id, "slot": slots[id],
+			"is_default_captain": 0, "is_default_wicketkeeper": 0})
+	})
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
 // SetRosterFlags sets the default captain and wicketkeeper flags; setting a
 // flag clears it on every other roster row (one of each per team).
 func (e *Env) SetRosterFlags(ctx context.Context, teamID, playerID string, captain, keeper bool) error {

@@ -7,12 +7,14 @@ import { on } from "./events";
 
 export interface AuthSnapshot {
   loaded: boolean;
-  state: string; // STARTING | LOGIN_REQUIRED | READY | READY_OFFLINE | RECOVERY | TOTP_REQUIRED | CONNECT_TO_CONTINUE
+  // STARTING | LOGIN_REQUIRED | READY | READY_OFFLINE | RECOVERY | TOTP_REQUIRED |
+  // TOTP_SETUP_REQUIRED | PASSWORD_CHANGE_REQUIRED | CONNECT_TO_CONTINUE
+  state: string;
   reason?: string;
   health: A.DBHealthEvent;
   steps: A.StartupEvent[];
   session: BM.SessionInfo | null;
-  refresh: () => void;
+  refresh: (retryStartup?: boolean) => Promise<void> | void;
 }
 
 const Ctx = createContext<AuthSnapshot | null>(null);
@@ -31,7 +33,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .catch(() => setSession(null));
   };
 
-  const refresh = () => {
+  const refresh = async (retryStartup = false) => {
+    if (retryStartup) await AuthService.RetryStartup().catch(() => {});
     AppService.StartupState()
       .then((s) => {
         setState(s.auth.state);

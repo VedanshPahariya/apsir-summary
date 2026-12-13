@@ -34,6 +34,15 @@ export function Create($in: core$0.TeamInput): $CancellablePromise<string> {
 }
 
 /**
+ * CreatePlayerForTeam creates a player and adds them to the team's roster in
+ * one transaction, returning the player id.
+ * Example: TeamService.CreatePlayerForTeam("<team id>", "<uuid>", {name: "Ravi Kumar", district_id: "…", player_type_id: "…", age: 21}) → "0193…"
+ */
+export function CreatePlayerForTeam(teamID: string, playerID: string, $in: core$0.PlayerInput): $CancellablePromise<string> {
+    return $Call.ByID(1372131939, teamID, playerID, $in);
+}
+
+/**
  * Delete deletes a team.
  * Example: TeamService.Delete("<id>") → null
  */
@@ -63,6 +72,14 @@ export function List(q: query$0.ListQuery): $CancellablePromise<query$0.Page<que
  */
 export function RemovePlayer(teamID: string, playerID: string): $CancellablePromise<void> {
     return $Call.ByID(2371963927, teamID, playerID);
+}
+
+/**
+ * ResolveOrCreate returns the existing team with the same normalized name,
+ * or creates it. Example: TeamService.ResolveOrCreate({team_name: "Kanpur XI"}) → {id: "0193…", created: true}
+ */
+export function ResolveOrCreate($in: core$0.ResolveTeamInput): $CancellablePromise<core$0.ResolveResult> {
+    return $Call.ByID(1967623119, $in);
 }
 
 /**

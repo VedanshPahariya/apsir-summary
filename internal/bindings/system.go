@@ -8,50 +8,97 @@ import (
 
 	"github.com/upca/cricketsummary/internal/app"
 	"github.com/upca/cricketsummary/internal/apperr"
-	"github.com/upca/cricketsummary/internal/devseed/sample"
 	"github.com/upca/cricketsummary/internal/platform"
 	"github.com/upca/cricketsummary/internal/query"
 	"github.com/upca/cricketsummary/internal/store"
+	"github.com/upca/cricketsummary/internal/syncengine"
 )
 
 // ── SyncService ─────────────────────────────────────────────────────────
 
-// SyncService shows the outbox and sync state. Pushing and pulling arrive
-// with the backend integration (D9); until then every change waits safely
-// in the outbox.
+// SyncService runs sync and shows what is waiting, failed or under review
+// (desktop §7.7–7.8).
 type SyncService struct{ base }
 
 // SyncStatus is the sync:state payload (Section 7.8).
-type SyncStatus struct {
-	State         string  `json:"state"`
-	PendingCount  int     `json:"pending_count"`
-	FailedCount   int     `json:"failed_count"`
-	ReviewCount   int     `json:"review_count"`
-	LastSuccessAt *string `json:"last_success_at"`
-}
+type SyncStatus = syncengine.State
 
 // Status returns the sync state with its counts.
-// Example: SyncService.Status() → {state: "offline", pending_count: 12}
+// Example: SyncService.Status() → {state: "pending", pending_count: 12, failed_count: 0, review_count: 0}
 func (s *SyncService) Status(ctx context.Context) (SyncStatus, error) {
-	qq, err := s.q()
+	u, err := s.user()
 	if err != nil {
 		return SyncStatus{}, err
 	}
-	c, err := qq.SyncCounts(ctx)
-	if err != nil {
-		return SyncStatus{}, fail(err)
-	}
-	d, err := qq.DashboardSummary(ctx, nil)
-	if err != nil {
-		return SyncStatus{}, fail(err)
-	}
-	// Precedence (7.8): offline outranks failed, conflict and pending.
-	return SyncStatus{State: "offline", PendingCount: c.Pending, FailedCount: c.Failed, ReviewCount: c.Review, LastSuccessAt: d.LastSyncSuccess}, nil
+	st, err := u.Sync.Status(ctx)
+	return st, fail(err)
 }
 
-// SyncNow starts a sync cycle (needs the backend integration).
-// Example: SyncService.SyncNow() → error NEEDS_CONNECTION
-func (s *SyncService) SyncNow(_ context.Context) error { return apperr.New(apperr.NeedsConnection) }
+// SyncNow starts a sync cycle at once (ignored while one is running).
+// Example: SyncService.SyncNow() → null
+func (s *SyncService) SyncNow(ctx context.Context) error {
+	return s.k.SyncNow(ctx)
+}
+
+// ResyncEverything downloads everything again in the background; unsent
+// changes are kept and the app stays usable.
+// Example: SyncService.ResyncEverything() → null
+func (s *SyncService) ResyncEverything(ctx context.Context) error {
+	u, err := s.user()
+	if err != nil {
+		return err
+	}
+	if err := u.Sync.ResyncEverything(ctx); err != nil {
+		return fail(err)
+	}
+	s.k.NudgeSync()
+	return nil
+}
+
+// DiscardChange drops a failed change and restores the server's version.
+// Example: SyncService.DiscardChange("<mutation id>") → null
+func (s *SyncService) DiscardChange(ctx context.Context, mutationID string) error {
+	u, err := s.user()
+	if err != nil {
+		return err
+	}
+	return fail(u.Sync.Discard(ctx, mutationID))
+}
+
+// FixAndResend sends the record's current values again as a new change.
+// Example: SyncService.FixAndResend("<mutation id>") → null
+func (s *SyncService) FixAndResend(ctx context.Context, mutationID string) error {
+	u, err := s.user()
+	if err != nil {
+		return err
+	}
+	if err := u.Sync.FixAndResend(ctx, mutationID); err != nil {
+		return fail(err)
+	}
+	s.k.NudgeSync()
+	return nil
+}
+
+// MergedChanges lists edits the server merged with someone else's.
+// Example: SyncService.MergedChanges("", {}) → {items: [{kind: "field_overwrite", resource_type: "players"}]}
+func (s *SyncService) MergedChanges(ctx context.Context, rootID string, q query.ListQuery) (query.Page[query.ConflictItem], error) {
+	return s.conflicts(ctx, []string{"auto_resolved"}, rootID, q)
+}
+
+// ReviewOutcomes lists the Super Admin's decisions on this user's changes.
+// Example: SyncService.ReviewOutcomes("", {}) → {items: [{status: "accepted", resolution_note: "…"}]}
+func (s *SyncService) ReviewOutcomes(ctx context.Context, rootID string, q query.ListQuery) (query.Page[query.ConflictItem], error) {
+	return s.conflicts(ctx, []string{"accepted", "rejected", "merged"}, rootID, q)
+}
+
+func (s *SyncService) conflicts(ctx context.Context, st []string, rootID string, q query.ListQuery) (query.Page[query.ConflictItem], error) {
+	qq, err := s.q()
+	if err != nil {
+		return query.Page[query.ConflictItem]{}, err
+	}
+	p, err := qq.Conflicts(ctx, st, rootID, q)
+	return p, fail(err)
+}
 
 // PendingChanges lists unsent and in-flight changes, optionally for one match.
 // Example: SyncService.PendingChanges("", {limit: 50}) → {items: [{op, resource_type, fields}]}
@@ -221,59 +268,6 @@ func (s *RecoveryService) RestoreLatestBackup(ctx context.Context) (store.Manife
 	}
 	m, err := s.k.RestoreLatestBackup(ctx, *st.User)
 	return m, fail(err)
-}
-
-// ── DevService ──────────────────────────────────────────────────────────
-
-// DevService exists only in developer builds (DevMode); every method
-// refuses in release builds.
-type DevService struct{ base }
-
-func (s *DevService) guard() error {
-	if !app.IsDev() {
-		return apperr.WithMessage(apperr.Forbidden, "Developer tools are not available in this build.")
-	}
-	return nil
-}
-
-// StartProfile opens the offline developer profile (reference data seeded,
-// snapshot marked complete). Nothing in it is ever synced.
-// Example: DevService.StartProfile("Developer", false) → "0193…" (user id)
-func (s *DevService) StartProfile(ctx context.Context, name string, superAdmin bool) (string, error) {
-	if err := s.guard(); err != nil {
-		return "", err
-	}
-	id, err := s.k.StartDevProfile(ctx, name, superAdmin)
-	return id, fail(err)
-}
-
-// SeedFakeData enters a small, consistent sample: a tournament, two teams of
-// 11, and one completed T20 match, through the normal commands.
-// Example: DevService.SeedFakeData() → {match_id: "…", …}
-func (s *DevService) SeedFakeData(ctx context.Context) (sample.Result, error) {
-	if err := s.guard(); err != nil {
-		return sample.Result{}, err
-	}
-	e, err := s.env()
-	if err != nil {
-		return sample.Result{}, err
-	}
-	r, err := sample.Enter(ctx, e, time.Now())
-	return r, fail(err)
-}
-
-// DumpOutbox returns every outbox row (for debugging sync).
-// Example: DevService.DumpOutbox() → {items: […]}
-func (s *DevService) DumpOutbox(ctx context.Context) (query.Page[query.OutboxItem], error) {
-	if err := s.guard(); err != nil {
-		return query.Page[query.OutboxItem]{}, err
-	}
-	qq, err := s.q()
-	if err != nil {
-		return query.Page[query.OutboxItem]{}, err
-	}
-	p, err := qq.Outbox(ctx, nil, "", query.ListQuery{Limit: query.MaxLimit})
-	return p, fail(err)
 }
 
 func openPath(p string) error { return platform.OpenFolder(p) }

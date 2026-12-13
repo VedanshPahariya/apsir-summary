@@ -11,9 +11,10 @@ import { ClearFilters, DateRange, SearchBox, useUrlFilters } from "@/components/
 import { EmptyState, Page, PageHeader } from "@/components/common/page";
 import { SimpleSelect } from "@/components/common/select";
 import { MatchStatus, SyncMark } from "@/components/common/status";
-import { MatchService, type Q } from "@/lib/api";
+import { MatchService, SyncService, type Q } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { useKeysetList } from "@/lib/list";
+import { useApi } from "@/lib/query";
 import { toOptions, useReference, useTeamOptions, useTournamentOptions } from "@/lib/refdata";
 import { NewMatchDialog } from "./NewMatch";
 
@@ -26,6 +27,8 @@ export default function Matches() {
   const tournaments = useTournamentOptions();
   const teams = useTeamOptions();
   const [open, setOpen] = useState(false);
+  const sync = useApi(["sync-status"], () => SyncService.Status());
+  const noVisibleData = sync.data?.snapshot_status === "complete" && sync.data?.last_pulled_seq > 0 && (sync.data?.visible_counts?.matches ?? 0) === 0;
   const { q, sort, ...filters } = v;
   const list = useKeysetList(["matches"], MatchService.List, { q, filters, sort: sort || "-match_date" });
 
@@ -68,13 +71,13 @@ export default function Matches() {
   return (
     <Page>
       <PageHeader
-        title="Matches"
+        title="Match Summary"
         description="Every match on this device, newest first."
         actions={
           <>
             <ExportMenu dataset="matches" params={cleanParams(v)} />
             <Button size="sm" onClick={() => setOpen(true)}>
-              <Plus /> New match
+              <Plus /> New match summary
             </Button>
           </>
         }
@@ -114,8 +117,8 @@ export default function Matches() {
           <EmptyState
             icon={<CalendarRange className="size-8" />}
             title={active ? "No matches match these filters" : "No matches yet"}
-            hint={active ? "Clear a filter or widen the dates." : "Create a match, choose the squads, then enter the scorecard."}
-            action={!active && <Button onClick={() => setOpen(true)}>New match</Button>}
+            hint={active ? "Clear a filter or widen the dates." : noVisibleData ? "The server download finished, but no match summaries are visible to this account yet. Ask the Super Admin to share records or grant access — see Sync & data." : "Create a match, choose the squads, then enter the scorecard."}
+            action={!active && <Button onClick={() => setOpen(true)}>New match summary</Button>}
           />
         }
       />

@@ -44,7 +44,7 @@ export function StartupState(): $CancellablePromise<$models.StartupState> {
 
 /**
  * VersionInfo returns the build version and mode.
- * Example: AppService.VersionInfo() → {version: "0.1.0-dev", dev_mode: true}
+ * Example: AppService.VersionInfo() → {version: "0.1.0-dev", formula_set: "be_v1", server_url: "http://localhost:8000/api/v1"}
  */
 export function VersionInfo(): $CancellablePromise<$models.VersionInfo> {
     return $Call.ByID(678464216);

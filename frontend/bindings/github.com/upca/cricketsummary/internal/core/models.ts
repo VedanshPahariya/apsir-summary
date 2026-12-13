@@ -162,6 +162,50 @@ export interface PlayerInput {
 }
 
 /**
+ * ResolveMasterInput is a ground, umpire, referee or scorer to resolve by name.
+ */
+export interface ResolveMasterInput {
+    /**
+     * client-generated UUID for the create intent; "" lets Go generate one
+     */
+    "id"?: string;
+    "name": string;
+}
+
+/**
+ * ResolveResult reports the resolved record and whether this call created it.
+ */
+export interface ResolveResult {
+    "id": string;
+    "created": boolean;
+}
+
+/**
+ * ResolveTeamInput is a team to resolve by name.
+ */
+export interface ResolveTeamInput {
+    "id"?: string;
+    "team_name": string;
+    "short_name": string | null;
+    "zone_id": string | null;
+    "district_id": string | null;
+}
+
+/**
+ * ResolveTournamentInput is a tournament to resolve by name. The remaining
+ * fields are only used when a new tournament must be created.
+ */
+export interface ResolveTournamentInput {
+    "id"?: string;
+    "name": string;
+    "season": string | null;
+    "competition_category_id": string;
+    "zone_id": string | null;
+    "start_date": string | null;
+    "end_date": string | null;
+}
+
+/**
  * ResultInput is the match result.
  */
 export interface ResultInput {

@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth";
 import { Login } from "@/screens/Login";
 import { Recovery } from "@/screens/Recovery";
 import { Splash } from "@/screens/Splash";
-import { ConnectToContinue } from "@/screens/ConnectToContinue";
+import { ChangePasswordRequired, ConnectToContinue, SetupOfflineTOTP, UnlockTOTP } from "@/screens/Unlock";
 
 const Dashboard = lazy(() => import("@/pages/dashboard/Dashboard"));
 const Matches = lazy(() => import("@/pages/matches/Matches"));
@@ -19,6 +19,11 @@ const Masters = lazy(() => import("@/pages/records/Masters"));
 const Reports = lazy(() => import("@/pages/reports/Reports"));
 const Sync = lazy(() => import("@/pages/system/Sync"));
 const Settings = lazy(() => import("@/pages/system/Settings"));
+const Account = lazy(() => import("@/pages/system/Account"));
+const AdminUsers = lazy(() => import("@/pages/admin/Users"));
+const AdminAccess = lazy(() => import("@/pages/admin/Access"));
+const AdminReview = lazy(() => import("@/pages/admin/Review"));
+const AdminReference = lazy(() => import("@/pages/admin/Reference"));
 
 const fallback = (
   <Page>
@@ -42,6 +47,11 @@ const router = createHashRouter([
       { path: "reports", element: s(<Reports />) },
       { path: "sync", element: s(<Sync />) },
       { path: "settings", element: s(<Settings />) },
+      { path: "account", element: s(<Account />) },
+      { path: "admin/users", element: s(<AdminUsers />) },
+      { path: "admin/access", element: s(<AdminAccess />) },
+      { path: "admin/review", element: s(<AdminReview />) },
+      { path: "admin/reference", element: s(<AdminReference />) },
       { path: "*", element: s(<Dashboard />) },
     ],
   },
@@ -66,8 +76,13 @@ export function Root() {
     case "RECOVERY":
       return <Recovery />;
     case "CONNECT_TO_CONTINUE":
-    case "TOTP_REQUIRED":
       return <ConnectToContinue />;
+    case "TOTP_REQUIRED":
+      return <UnlockTOTP />;
+    case "TOTP_SETUP_REQUIRED":
+      return <SetupOfflineTOTP />;
+    case "PASSWORD_CHANGE_REQUIRED":
+      return <ChangePasswordRequired />;
     default:
       return <Login />;
   }

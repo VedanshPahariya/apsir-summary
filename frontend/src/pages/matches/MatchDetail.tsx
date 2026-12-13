@@ -17,7 +17,7 @@ import { formatDate } from "@/lib/format";
 import { useAction, useApi } from "@/lib/query";
 import { MatchEditProvider, useMatchEdit } from "./edit";
 import { History, OfficialsResult, Squads } from "./MatchSetup";
-import { MatchHeaderForm } from "./NewMatch";
+import { MatchHeaderForm, missingHeaderFields } from "./NewMatch";
 import { Scoring } from "./Scoring";
 import { ScorecardView } from "./ScorecardView";
 
@@ -44,17 +44,21 @@ function EditHeader({ sc, open, onOpenChange }: { sc: Q.Scorecard; open: boolean
       setErr(null);
     }
   }, [open]);
+  const missing = missingHeaderFields(f);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col overflow-hidden sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Match details</DialogTitle>
           <DialogDescription>Teams cannot change once squads or innings are entered.</DialogDescription>
         </DialogHeader>
-        <MatchHeaderForm value={f} onChange={setF} err={err} />
+        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+          <MatchHeaderForm value={f} onChange={setF} err={err} />
+        </div>
+        {missing.length > 0 && <p className="shrink-0 pt-3 text-right text-xs text-muted-foreground">Complete: {missing.map((x) => x.label).join(", ")}</p>}
         <DialogFooter>
           <Button
-            disabled={busy}
+            disabled={busy || missing.length > 0}
             onClick={async () => {
               setBusy(true);
               const e = await run(() => MatchService.UpdateHeader(m.id, f), "Match details saved");

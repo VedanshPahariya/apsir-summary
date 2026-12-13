@@ -39,7 +39,9 @@ func setup(t *testing.T) *fx {
 	if err := devseed.Seed(ctx, db, devseed.Options{UserID: user, UserName: "T"}); err != nil {
 		t.Fatal(err)
 	}
-	env := core.NewEnv(db, func() (core.Session, error) { return core.Session{UserID: user, ServerDeviceID: "dev-1", Roles: []string{"user"}}, nil })
+	env := core.NewEnv(db, func() (core.Session, error) {
+		return core.Session{UserID: user, ServerDeviceID: "dev-1", Roles: []string{"user"}}, nil
+	})
 	env.Clock = clock.NewFake(time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC))
 	return &fx{ctx: ctx, db: db, env: env, q: query.Queries{DB: db}}
 }
@@ -64,10 +66,12 @@ func TestD10T1S1_ListsFiltersAndPaging(t *testing.T) {
 		must(t, err)
 		teams = append(teams, id)
 	}
+	ground, err := f.env.CreateMaster(f.ctx, "ground", core.MasterInput{Name: "Paging Ground"})
+	must(t, err)
 	// 23 matches on distinct dates, team 0 plays in all.
 	for d := 1; d <= 23; d++ {
 		_, err := f.env.CreateMatch(f.ctx, core.MatchHeaderInput{TournamentID: tour, TeamAID: teams[0], TeamBID: teams[1+d%4],
-			MatchDate: "2026-11-" + twoDigit(d)})
+			MatchDate: "2026-11-" + twoDigit(d), OversPerInnings: ip(20), TossWinnerTeamID: &teams[0], TossDecision: sp("bat"), GroundID: &ground})
 		must(t, err)
 	}
 	seen := map[string]bool{}
@@ -162,7 +166,10 @@ func TestD10T1S2_ScorecardReadModel(t *testing.T) {
 	}
 	ta, pa := mk("Agra Kings")
 	tb, pb := mk("Bareilly Bulls")
-	m, err := f.env.CreateMatch(f.ctx, core.MatchHeaderInput{TournamentID: tour, TeamAID: ta, TeamBID: tb, MatchDate: "2026-12-05", OversPerInnings: ip(20)})
+	ground, err := f.env.CreateMaster(f.ctx, "ground", core.MasterInput{Name: "Card Ground"})
+	must(t, err)
+	m, err := f.env.CreateMatch(f.ctx, core.MatchHeaderInput{TournamentID: tour, TeamAID: ta, TeamBID: tb, MatchDate: "2026-12-05", OversPerInnings: ip(20),
+		TossWinnerTeamID: &ta, TossDecision: sp("bat"), GroundID: &ground})
 	must(t, err)
 	must(t, f.env.SetSquad(f.ctx, m, ta, pa))
 	must(t, f.env.SetSquad(f.ctx, m, tb, pb))
@@ -241,5 +248,26 @@ func TestD10T1S2_ScorecardQueryCount(t *testing.T) {
 	}
 	if strings.Contains(string(src), "for rows.Next() {\n\t\trows2") {
 		t.Fatal("query inside a row loop")
+	}
+}
+
+// Regression: the outbox and conflict views page without an "id" column.
+func TestSyncViewsPage(t *testing.T) {
+	f := setup(t)
+	for _, n := range []string{"Green Park", "Ekana"} {
+		if _, err := f.env.CreateMaster(f.ctx, "ground", core.MasterInput{Name: n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p1, err := f.q.Outbox(f.ctx, []string{"pending"}, "", query.ListQuery{Limit: 1})
+	if err != nil || !p1.HasMore {
+		t.Fatalf("outbox page 1: %v %+v", err, p1)
+	}
+	p2, err := f.q.Outbox(f.ctx, []string{"pending"}, "", query.ListQuery{Limit: 1, Cursor: p1.NextCursor})
+	if err != nil || len(p2.Items) != 1 || p2.Items[0].MutationID == p1.Items[0].MutationID {
+		t.Fatalf("outbox page 2: %v %+v", err, p2)
+	}
+	if _, err := f.q.Conflicts(f.ctx, []string{"auto_resolved"}, "", query.ListQuery{Limit: 1}); err != nil {
+		t.Fatalf("conflicts: %v", err)
 	}
 }

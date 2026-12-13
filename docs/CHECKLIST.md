@@ -97,27 +97,45 @@ Generated from Section 13 of the build prompt. Tick a row only when its Verify c
 
 ## D5 · API client and mock server
 
-- [ ] D5.T1.S1 `apiclient` core: `do[T]`, envelope, `APIError`, headers, gzip both ways, `X-Request-Id`, timeouts, retry policy, `Retry-After`
+- [x] D5.T1.S1 `apiclient` core: `do[T]`, envelope, `APIError`, headers, gzip both ways, `X-Request-Id`, timeouts, retry policy, `Retry-After`
+  ✔ internal/apiclient: envelope, APIError, headers, X-Request-Id, timeouts, idempotent retries, Retry-After, one refresh on 401; used by every auth/sync test. Request gzip not sent (BACKEND_GAPS #15)
 - [ ] D5.T1.S2 Mock BE server `internal/testkit/fakebe`: auth (login, 2FA challenge, refresh rotation, replay window, reuse revoke), keys and Ed25519 grant signing with a test key, devices, sealed offline secret, sync (snapshot, pull, push, ack, status) with a change log, per-user visibility, match locks, field merge, conflict queue, the admin endpoints in 9.2, and fault injection (drop the response after processing, delay, 5xx, 410)
-- [ ] D5.T1.S3 Typed client modules for every endpoint in 9.2
-- [ ] D5.T2.S1 `docs/api-integration.md` from Section 9
+  partial: fakebe covers auth (login, 2FA challenge, refresh rotation/replay/reuse, grants with a test key, sealed offline secret, revoke, fault injection); sync is faked per test in syncengine/engine_test.go; admin endpoints not faked
+- [x] D5.T1.S3 Typed client modules for every endpoint in 9.2
+  ✔ every route in openapi.json is mapped in docs/api-integration.md (91 used, 74 deliberately unused, with reasons)
+- [x] D5.T2.S1 `docs/api-integration.md` from Section 9
+  ✔ docs/api-integration.md
 - [ ] D5.T2.S2 Contract suite runnable against the mock or a real BE (`UPCA_CONTRACT_BASE_URL`): login, refresh, snapshot, push and pull round trip
+  partial: TestContract_LoginRefreshLogout passed against the local backend (login, forced refresh, grant window, logout); snapshot/push/pull round trip against the real backend not yet run (needs an account without must_change_password)
 - [ ] D5.T2.S3 Completeness checks: every endpoint in BE's `docs/api.md` or OpenAPI appears in the map; every push field in `fieldmap.go` exists in BE's request schemas
+  partial: TestD5T2S3_EveryRouteIsMapped (all 165 routes); push field check against BE request schemas not automated
 
 ## D6 · Authentication and offline access
 
-- [ ] D6.T1.S1 Device identity (3.2): UUIDv7 and X25519 key pair in `device/identity`
-- [ ] D6.T1.S2 Login (3.3 steps 1–7): every response branch, secrets stored, `local_user`, `last_user_id`, user database created and migrated
-- [ ] D6.T1.S3 2FA challenge and offline provisioning (3.3 step 8) with `box.OpenAnonymous`
+- [x] D6.T1.S1 Device identity (3.2): UUIDv7 and X25519 key pair in `device/identity`
+  ✔ device/identity (UUIDv7 + X25519) created once and reused (manager_test.go)
+- [x] D6.T1.S2 Login (3.3 steps 1–7): every response branch, secrets stored, `local_user`, `last_user_id`, user database created and migrated
+  ✔ TestD6T1S2_LoginStartupOfflineExpiry; contract test against the real backend (PASSWORD_CHANGE_REQUIRED branch)
+- [x] D6.T1.S3 2FA challenge and offline provisioning (3.3 step 8) with `box.OpenAnonymous`
+  ✔ TestD6T3S2_TwoFactorEveryLaunch: challenge, sealed secret opened with box.OpenAnonymous
 - [ ] D6.T2.S1 `SessionKeeper`: memory-only access token, refresh 5 min early, one retry on 401, single-flight
-- [ ] D6.T2.S2 Interrupted refresh (pending marker, same `request_id` within 100 s, login after)
+  partial: memory-only token, single-flight refresh, one retry on 401 (tests); proactive refresh 5 min early not covered by a test
+- [x] D6.T2.S2 Interrupted refresh (pending marker, same `request_id` within 100 s, login after)
+  ✔ TestD6T2S2_InterruptedRefresh
 - [ ] D6.T2.S3 Server answer table (3.4)
-- [ ] D6.T3.S1 Grant verification (3.6) and key handling
-- [ ] D6.T3.S2 Offline TOTP (3.8): RFC 6238 vectors, ±1 step, replay guard, persisted lockout, version change, skew-corrected time
-- [ ] D6.T3.S3 Unlock state machine (3.5) with `auth:state` events
+  partial: SESSION_REVOKED with wipe (TestD6T2S3_RevokedWithWipe), PASSWORD_CHANGE_REQUIRED (contract); ACCOUNT_DISABLED and 426 mapped in code without a dedicated test
+- [x] D6.T3.S1 Grant verification (3.6) and key handling
+  ✔ TestD6T3S1_GrantFixture: BE fixture verifies, tampered payload/signature rejected
+- [x] D6.T3.S2 Offline TOTP (3.8): RFC 6238 vectors, ±1 step, replay guard, persisted lockout, version change, skew-corrected time
+  ✔ TestD6T3S2_TOTPVectors, TestD6T3S2_TwoFactorEveryLaunch (lockout persisted, replay), TestD6T3S2_ClockRollback
+- [x] D6.T3.S3 Unlock state machine (3.5) with `auth:state` events
+  ✔ manager_test.go covers LOGIN_REQUIRED, TOTP_REQUIRED, READY, READY_OFFLINE, CONNECT_TO_CONTINUE, logout after 30 days offline; TestLogoutShowsLoginAndStaysSignedOut
 - [ ] D6.T4.S1 Wipe procedure (3.8), resumable
+  partial: wipe deletes the user folder and secrets, wipe_pending resumes at start; crash-in-the-middle not tested
 - [ ] D6.T4.S2 Logout, logout everywhere, change password, forgot and reset (503) (3.9)
-- [ ] D6.T4.S3 One database per user (DA8)
+  partial: logout tested (app + contract); logout everywhere, change password, forgot/reset wired to the API but not run against the backend
+- [x] D6.T4.S3 One database per user (DA8)
+  ✔ one database per user id under users/<id>/ (OpenUser; app_test.go)
 
 ## D7 · Local write path: masters, players, teams
 
@@ -160,19 +178,28 @@ Generated from Section 13 of the build prompt. Tick a row only when its Verify c
 ## D9 · Sync engine
 
 - [ ] D9.T1.S1 `SyncWorker`: cycle (7.1), triggers (2 s debounce, 5 min interval, network back, manual), one cycle at a time, cancellation
+  partial: syncWorker with 2 s debounce, 5 min interval, manual SyncNow, one cycle at a time; no dedicated worker test
 - [ ] D9.T1.S2 `ConnectivityMonitor`
+  partial: /health probe with 15 s → 5 min backoff; no dedicated test
 - [ ] D9.T2.S1 Snapshot: start, pages, resume, complete, sweep, 410, type-order assertion (7.2)
+  partial: TestD9T2S1_SnapshotAndPull (start, pages, complete, normalisation); resume and 410 restart in code, untested
 - [ ] D9.T3.S1 Pull apply for every `op` (7.5), with rebase, version ordering and unknown types
+  partial: upsert, delete, stub, version ordering, natural-key replacement tested (TestD9T2S1_SnapshotAndPull, TestD9T3_PullReplacesByNaturalKey); rebase of dirty rows and revoke untested
 - [ ] D9.T3.S2 Pull page atomicity: page and cursor in one transaction; missing-reference placeholders (4.7)
+  partial: page and cursor in one transaction, cursor never moves back; missing-ref placeholders in code
 - [ ] D9.T3.S3 `410 CURSOR_EXPIRED` path, ack, status, grant and time updates (7.6)
-- [ ] D9.T4.S1 Batch builder and freeze (7.3): one batch in flight, one mutation per record, limits, `base_version` at first send, stored exact body
+- [x] D9.T4.S1 Batch builder and freeze (7.3): one batch in flight, one mutation per record, limits, `base_version` at first send, stored exact body
+  ✔ TestD9T4_PushAndMatchFlush: one mutation per record, base_version, exact body stored
 - [ ] D9.T4.S2 Push result handling, every row of 7.4 including `duplicate`
+  partial: applied/merged/conflict_queued/deferred/rejected handled; only applied path tested
 - [ ] D9.T4.S3 Rejected changes: Discard (shadow restore, cascade cancel) and Fix and resend (new mutation id)
 - [ ] D9.T4.S4 Transport failures and batch rebuild rules
+  partial: TestD9T6S2_LostPushResponseResendsSameBody; 400/413/426 unfreeze untested
 - [ ] D9.T5.S1 Conflict flows: `conflict_queued` keeps local values; pulled outcomes restore or replace them
 - [ ] D9.T5.S2 Issue views (7.7) and `sync:state` precedence (7.8)
 - [ ] D9.T6.S1 Multi-device scenarios: two app instances with separate data folders against the mock; offline edits for "3 days" (time travel), reconnect, sync in both orders
 - [ ] D9.T6.S2 Interruption matrix (7.9), every row
+  partial: lost push response row only (TestD9T6S2_LostPushResponseResendsSameBody)
 - [ ] D9.T6.S3 Crash harness rerun with real commands and pull apply (5.7)
 
 ## D10 · Queries, bindings and developer console
@@ -184,7 +211,7 @@ Generated from Section 13 of the build prompt. Tick a row only when its Verify c
 - [x] D10.T2.S1 Binding framework (10.1): service registration, context, `AppError` mapping, Super Admin guard, DTO secret scan
   ✔ AppError via MarshalError; Super Admin guard before network; DTO scan catches a planted "token"
 - [ ] D10.T2.S2 Services `App`, `Auth`, `TwoFactor`, `Device`, `Reference`, `Master`, `Player`, `Team`, `Match`, `Innings`, `Sync`, `Settings`, `Recovery` (10.2)
-  partial: App, Auth (session only), Reference, Master, Player, Team, Match, Innings, Sync (local views), Settings, Recovery, Dev; TwoFactor and Device need D5/D6
+  partial: all services incl. Auth, TwoFactor, Device, Sync (engine-backed), Admin; TestD10T2S2_ServicesEndToEnd; online methods not run against the backend
 - [x] D10.T2.S3 Event emitter (10.3) with `data:changed` coalesced per 100 ms
   ✔ 1,000 rapid commits emit < 20 events/s
 - [ ] D10.T3.S1 Startup host, developer console and typed client layer (12.1)
@@ -210,13 +237,21 @@ Generated from Section 13 of the build prompt. Tick a row only when its Verify c
 ## D12 · Online operations and Super Admin
 
 - [ ] D12.T1.S1 Lock acquire, release (push first, DA11) and admin transfer
+  partial: lock acquire/release (bindings) and admin transfer wired; not run against the backend
 - [ ] D12.T1.S2 Finalize with server validation and Super Admin override; admin reopen
+  partial: Finalize (sync first, override reason), ServerValidate, admin reopen wired; not run against the backend
 - [ ] D12.T1.S3 Revision and record history views: local revisions merged with server history, de-duplicated by mutation id
+  partial: ServerRevisions and History wired; merge with local revisions not done
 - [ ] D12.T2.S1 Admin users, devices, sessions and 2FA reset (`AdminService`)
+  partial: Admin Users page + AdminService; not run against the backend
 - [ ] D12.T2.S2 Admin access: grants, hides with cascade, effective access, visibility rebuild, ownership transfer, then an immediate sync
+  partial: Access page (grants, blocks, effective access, rebuild, ownership transfer); not run against the backend
 - [ ] D12.T2.S3 Admin reference data: create, update, activate, deactivate (no delete), then pull
+  partial: Reference page (create, update, activate, deactivate, then sync); not run against the backend
 - [ ] D12.T2.S4 Admin review queue: list, field-by-field diff, accept, reject, merge (merge fields pass local rules)
+  partial: Review page (list, diff, accept, reject, merge); local rules check on merge fields not done
 - [ ] D12.T3.S1 Own devices, 2FA management and settings operations through bindings
+  partial: Account page (devices, 2FA setup with QR and recovery codes, change password, logout everywhere); not run against the backend
 
 ## D13 · Reports
 

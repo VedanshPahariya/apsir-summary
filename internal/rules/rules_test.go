@@ -172,9 +172,22 @@ func TestD3T2S2_RosterAndSquad(t *testing.T) {
 }
 
 func TestD3T2S3_MatchHeaderOfficialsResult(t *testing.T) {
-	h := MatchHeader{TournamentID: "t1", TeamAID: "A", TeamBID: "B", MatchDate: "2026-12-01", OversPerInnings: ip(20), TossWinnerTeamID: sp("A"), TossDecision: sp("bat"), MatchTime: sp("09:30")}
+	h := MatchHeader{TournamentID: "t1", TeamAID: "A", TeamBID: "B", MatchDate: "2026-12-01", OversPerInnings: ip(20), TossWinnerTeamID: sp("A"), TossDecision: sp("bat"), MatchTime: sp("09:30"), GroundID: sp("g1")}
 	wantOK(t, ValidateMatchHeader(h, nil, ref()))
+	// Overs, ground and both toss fields are required (create and edit).
 	x := h
+	x.OversPerInnings = nil
+	wantErr(t, ValidateMatchHeader(x, nil, ref()), CodeValidationFailed, "overs_per_innings")
+	x = h
+	x.GroundID = nil
+	wantErr(t, ValidateMatchHeader(x, nil, ref()), CodeValidationFailed, "ground_id")
+	x = h
+	x.TossWinnerTeamID = nil
+	wantErr(t, ValidateMatchHeader(x, nil, ref()), CodeValidationFailed, "toss_winner_team_id")
+	x = h
+	x.TossDecision = nil
+	wantErr(t, ValidateMatchHeader(x, nil, ref()), CodeValidationFailed, "toss_decision")
+	x = h
 	x.TeamBID = "A"
 	wantErr(t, ValidateMatchHeader(x, nil, ref()), CodeValidationFailed, "team_b_id")
 	x = h

@@ -11,10 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"go.uber.org/goleak"
 
-	"github.com/upca/cricketsummary/internal/apperr"
 	"github.com/upca/cricketsummary/internal/core"
+	"github.com/upca/cricketsummary/internal/devseed"
 	"github.com/upca/cricketsummary/internal/platform"
 	"github.com/upca/cricketsummary/internal/platform/secretstore"
 	"github.com/upca/cricketsummary/internal/store"
@@ -125,7 +126,7 @@ func newKernel(t *testing.T) (*Kernel, *recorder) {
 func TestD2T4S1_HealthCheckBranches(t *testing.T) {
 	ctx := context.Background()
 	k, _ := newKernel(t)
-	id, err := k.StartDevProfile(ctx, "Dev", false)
+	id, err := openDev(t, k, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,9 +146,8 @@ func TestD2T4S1_HealthCheckBranches(t *testing.T) {
 	// Restart: opens normally, full check skipped after a clean close... and
 	// reopening as a fresh kernel finds the profile from settings.
 	k2 := NewKernel(k.Paths, k.Settings, secretstore.NewMemory(), quietLog(), nil)
-	k2.Start(ctx)
-	if k2.AuthState().State != StateReadyOffline {
-		t.Fatalf("restart state %+v", k2.AuthState())
+	if err := k2.OpenUser(ctx, id, core.Session{UserID: id, Roles: []string{"user"}}); err != nil || k2.DBHealth().State != "ok" {
+		t.Fatalf("reopen %v %+v", err, k2.DBHealth())
 	}
 	k2.CloseUser()
 
@@ -157,7 +157,7 @@ func TestD2T4S1_HealthCheckBranches(t *testing.T) {
 		t.Fatal(err)
 	}
 	k3 := NewKernel(k.Paths, k.Settings, secretstore.NewMemory(), quietLog(), nil)
-	k3.Start(ctx)
+	_ = k3.OpenUser(ctx, id, core.Session{UserID: id, Roles: []string{"user"}})
 	if k3.AuthState().State != StateRecovery || k3.DBHealth().State != "corrupt" {
 		t.Fatalf("missing-db state %+v %+v", k3.AuthState(), k3.DBHealth())
 	}
@@ -184,7 +184,7 @@ func TestD2T4S1_HealthCheckBranches(t *testing.T) {
 func TestD2T4S2_CorruptionStopsWritesAndQuarantines(t *testing.T) {
 	ctx := context.Background()
 	k, _ := newKernel(t)
-	id, err := k.StartDevProfile(ctx, "Dev", false)
+	id, err := openDev(t, k, ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +209,7 @@ func TestD2T4S2_CorruptionStopsWritesAndQuarantines(t *testing.T) {
 	}
 	before, _, _ := store.HashFile(dbPath)
 	k2 := NewKernel(k.Paths, k.Settings, secretstore.NewMemory(), quietLog(), nil)
-	k2.Start(ctx)
+	_ = k2.OpenUser(ctx, id, core.Session{UserID: id, Roles: []string{"user"}})
 	if k2.AuthState().State != StateRecovery || k2.DBHealth().State != "corrupt" {
 		t.Fatalf("corrupt db state %+v %+v", k2.AuthState(), k2.DBHealth())
 	}
@@ -235,28 +235,18 @@ func TestD2T4S2_CorruptionStopsWritesAndQuarantines(t *testing.T) {
 	_ = filepath.Join
 }
 
-func TestDevProfileRefusedInRelease(t *testing.T) {
-	old := DevMode
-	DevMode = "false"
-	defer func() { DevMode = old }()
-	k, _ := newKernel(t)
-	_, err := k.StartDevProfile(context.Background(), "x", false)
-	if apperr.From(err).Code != apperr.Forbidden {
-		t.Fatalf("release build allowed the dev profile: %v", err)
-	}
-}
-
-func TestSignOutShowsLoginAndStaysSignedOut(t *testing.T) {
+func TestLogoutShowsLoginAndStaysSignedOut(t *testing.T) {
 	ctx := context.Background()
 	k, _ := newKernel(t)
-	if _, err := k.StartDevProfile(ctx, "Dev", false); err != nil {
+	if _, err := openDev(t, k, ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := k.SignOut(); err != nil {
-		t.Fatal(err)
-	}
+	k.Logout(ctx)
 	if k.AuthState().State != StateLoginRequired {
 		t.Fatalf("after sign-out: %+v", k.AuthState())
+	}
+	if _, err := k.User(); err == nil {
+		t.Fatal("data still open after sign-out")
 	}
 	k2 := NewKernel(k.Paths, k.Settings, secretstore.NewMemory(), quietLog(), nil)
 	k2.Start(ctx)
@@ -264,10 +254,23 @@ func TestSignOutShowsLoginAndStaysSignedOut(t *testing.T) {
 	if k2.AuthState().State != StateLoginRequired {
 		t.Fatalf("restart after sign-out auto-signed in: %+v", k2.AuthState())
 	}
-	// Continue offline reopens the same profile and its data.
-	id1 := k.Settings.Get().DevLocalUserID
-	id2, err := k2.StartDevProfile(ctx, "Dev", false)
-	if err != nil || id2 != id1 {
-		t.Fatalf("profile changed: %s vs %s (%v)", id1, id2, err)
+	if _, err := k2.User(); err == nil {
+		t.Fatal("a database opened without a session")
 	}
+}
+
+// openDev opens a seeded user database directly, as if sign-in succeeded
+// (tests only; the app opens data only after a verified session).
+func openDev(t *testing.T, k *Kernel, ctx context.Context) (string, error) {
+	t.Helper()
+	id := uuid.Must(uuid.NewV7()).String()
+	if err := k.OpenUser(ctx, id, core.Session{UserID: id, Roles: []string{"user"}}); err != nil {
+		return "", err
+	}
+	u, _ := k.User()
+	if err := devseed.Seed(ctx, u.DB, devseed.Options{UserID: id, UserName: "Dev"}); err != nil {
+		return "", err
+	}
+	k.publishReady()
+	return id, nil
 }

@@ -6,6 +6,7 @@ export type {
     BattingView,
     BowlingSummaryRow,
     BowlingView,
+    ConflictItem,
     Dashboard,
     Extras,
     FOWView,

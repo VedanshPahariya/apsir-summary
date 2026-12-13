@@ -91,15 +91,17 @@ func (k *Kernel) RestoreBackup(ctx context.Context, userID, backupID string) (st
 	}
 	k.setHealth("recovering", "Restoring a backup")
 	var sess core.Session
-	dev := false
 	if u, err := k.User(); err == nil && u.UserID == userID {
-		sess, dev = u.Session, u.Dev
+		sess = u.Session
 		if _, err := u.DB.Backup(ctx, backups, store.BackupOptions{Kind: store.BackupPreRestore, AppVersion: Version, Now: time.Now()}); err != nil {
 			k.Log.Warn("pre_restore backup failed; relying on quarantine", "err", err)
 		}
 	} else {
-		sess = core.Session{UserID: userID, Roles: []string{"user"}}
-		dev = k.Settings.Get().DevLocalUserID == userID
+		st := k.AuthState()
+		if k.Auth.UserID() != userID && (st.State != StateRecovery || st.User == nil || *st.User != userID) {
+			return store.Manifest{}, apperr.WithMessage(apperr.Unauthenticated, "Sign in to restore this data.")
+		}
+		sess = core.Session{UserID: userID, ServerDeviceID: k.Auth.ServerDeviceID(), Roles: k.Auth.Roles()}
 	}
 	prepared, err := store.PrepareRestore(ctx, backups, *m, dbPath)
 	if err != nil {
@@ -116,9 +118,10 @@ func (k *Kernel) RestoreBackup(ctx context.Context, userID, backupID string) (st
 		return store.Manifest{}, apperr.From(err)
 	}
 	k.recoveryLog(userID, "backup_restored", map[string]any{"backup": m.ID, "quarantine": q.Folder})
-	if err := k.OpenUser(ctx, userID, sess, dev); err != nil {
+	if err := k.OpenUser(ctx, userID, sess); err != nil {
 		return store.Manifest{}, err
 	}
+	k.publishReady()
 	if u, err := k.User(); err == nil {
 		_ = u.DB.Write(ctx, func(tx store.Tx) error {
 			_, err := tx.ExecContext(ctx, `INSERT INTO recovery_events (occurred_at, kind, details) VALUES (?, 'backup_restored', json_object('backup', ?, 'quarantine', ?))`,

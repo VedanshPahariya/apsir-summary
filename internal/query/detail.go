@@ -269,7 +269,7 @@ func (qq Queries) Outbox(ctx context.Context, statuses []string, rootID string, 
 	}
 	sel := `SELECT x.mutation_id, x.seq, x.resource_type, x.resource_id, x.root_type, x.root_id, x.op, coalesce(x.fields, 'null'), x.status,
 		x.attempts, x.error_code, coalesce(x.error_details, 'null'), x.client_changed_at FROM outbox x`
-	s := sortSpec{expr: "x.seq"}
+	s := sortSpec{expr: "x.seq", tie: "x.mutation_id"}
 	return runPage(ctx, qq.DB, sel, where, args, s, q, func(rows *sql.Rows) (OutboxItem, any, string, error) {
 		var o OutboxItem
 		var f, ed string
@@ -299,4 +299,52 @@ func (qq Queries) SyncCounts(ctx context.Context) (SyncCounts, error) {
 			(SELECT count(*) FROM sync_conflicts WHERE status = 'auto_resolved')`).Scan(&c.Pending, &c.Failed, &c.Review, &c.Conflict)
 	})
 	return c, err
+}
+
+// ConflictItem is a sync_conflicts row as the sync views show it.
+type ConflictItem struct {
+	ID             string          `json:"id"`
+	MatchID        *string         `json:"match_id"`
+	ResourceType   string          `json:"resource_type"`
+	ResourceID     string          `json:"resource_id"`
+	MutationID     *string         `json:"mutation_id"`
+	Kind           string          `json:"kind"`
+	Status         string          `json:"status"`
+	Incoming       json.RawMessage `json:"incoming"`
+	ResolutionNote *string         `json:"resolution_note"`
+	ResolvedAt     *string         `json:"resolved_at"`
+	CreatedAt      *string         `json:"created_at"`
+}
+
+// Conflicts lists sync_conflicts rows with the given statuses (desktop §7.7).
+func (qq Queries) Conflicts(ctx context.Context, statuses []string, rootID string, q ListQuery) (Page[ConflictItem], error) {
+	where := []string{}
+	var args []any
+	if len(statuses) > 0 {
+		in := "c.status IN ("
+		for i, s := range statuses {
+			if i > 0 {
+				in += ", "
+			}
+			in += "?"
+			args = append(args, s)
+		}
+		where = append(where, in+")")
+	}
+	if rootID != "" {
+		where = append(where, "c.match_id = ?")
+		args = append(args, rootID)
+	}
+	sel := `SELECT c.id, c.match_id, c.resource_type, c.resource_id, c.mutation_id, c.kind, c.status, coalesce(c.incoming, 'null'),
+		c.resolution_note, c.resolved_at, c.created_at FROM sync_conflicts c`
+	s := sortSpec{expr: "c.created_at", tie: "c.id"}
+	return runPage(ctx, qq.DB, sel, where, args, s, q, func(rows *sql.Rows) (ConflictItem, any, string, error) {
+		var c ConflictItem
+		var inc string
+		var mid, mut, note, res, cr sql.NullString
+		err := rows.Scan(&c.ID, &mid, &c.ResourceType, &c.ResourceID, &mut, &c.Kind, &c.Status, &inc, &note, &res, &cr)
+		c.MatchID, c.MutationID, c.ResolutionNote, c.ResolvedAt, c.CreatedAt = ns(mid), ns(mut), ns(note), ns(res), ns(cr)
+		c.Incoming = json.RawMessage(inc)
+		return c, c.ID, c.ID, err
+	})
 }

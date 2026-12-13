@@ -40,7 +40,8 @@ func TestD8T1S1_MatchCreateLockAndStatus(t *testing.T) {
 	// Zone defaults from the tournament.
 	zt, err := h.env.CreateTournament(h.ctx, TournamentInput{Name: "Zone Cup", CompetitionCategoryID: ref("competition_categories", "ZONE"), ZoneID: sp(ref("zones", "DEV_AGRA"))})
 	h.must(err)
-	m2, err := h.env.CreateMatch(h.ctx, MatchHeaderInput{TournamentID: zt, TeamAID: f.teamA, TeamBID: f.teamB, MatchDate: "2026-12-03"})
+	m2, err := h.env.CreateMatch(h.ctx, MatchHeaderInput{TournamentID: zt, TeamAID: f.teamA, TeamBID: f.teamB, MatchDate: "2026-12-03",
+		OversPerInnings: ip(20), TossWinnerTeamID: sp(f.teamA), TossDecision: sp("bat"), GroundID: sp(f.ground)})
 	h.must(err)
 	if h.row("matches", m2)["zone_id"] != ref("zones", "DEV_AGRA") {
 		t.Fatal("zone not defaulted from tournament")
@@ -274,7 +275,7 @@ func TestD8T3S1_LocalRevisions(t *testing.T) {
 	f := h.buildMatch(false)
 	before := h.count(`SELECT count(*) FROM local_revisions`)
 	h.must(h.env.UpdateMatchHeader(h.ctx, f.match, MatchHeaderInput{TournamentID: f.tournament, TeamAID: f.teamA, TeamBID: f.teamB,
-		MatchDate: "2026-12-01", OversPerInnings: ip(50), TossWinnerTeamID: sp(f.teamA), TossDecision: sp("bat")}))
+		MatchDate: "2026-12-01", OversPerInnings: ip(50), TossWinnerTeamID: sp(f.teamA), TossDecision: sp("bat"), GroundID: sp(f.ground)}))
 	revs := h.rows(`SELECT * FROM local_revisions ORDER BY id`)
 	if len(revs) != before+1 {
 		t.Fatalf("want exactly one new revision, got %d", len(revs)-before)

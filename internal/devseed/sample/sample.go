@@ -26,14 +26,24 @@ type Result struct {
 func sp(s string) *string { return &s }
 func ip(n int) *int       { return &n }
 
-// Enter creates one completed T20 match with two consistent innings.
+// Ref returns the id of a reference row by table and code (district: name).
+type Ref func(table, code string) string
+
+// Enter creates one completed T20 match with two consistent innings, using
+// the developer seed's reference ids.
 // Innings 1: 155/3 in 20 overs. Innings 2: 156/6 in 19.2 overs.
 func Enter(ctx context.Context, e *core.Env, now time.Time) (Result, error) {
+	return EnterWith(ctx, e, now, devseed.ID)
+}
+
+// EnterWith is Enter with reference ids looked up through ref (for data
+// that came from a server snapshot).
+func EnterWith(ctx context.Context, e *core.Env, now time.Time, ref Ref) (Result, error) {
 	var r Result
 	var err error
 	tag := now.UTC().Format("0102-1504")
 	r.TournamentID, err = e.CreateTournament(ctx, core.TournamentInput{Name: "Sample T20 League " + tag, Season: sp("2026"),
-		CompetitionCategoryID: devseed.ID("competition_categories", "INTER_DISTRICT")})
+		CompetitionCategoryID: ref("competition_categories", "INTER_DISTRICT")})
 	if err != nil {
 		return r, err
 	}
@@ -44,11 +54,11 @@ func Enter(ctx context.Context, e *core.Env, now time.Time) (Result, error) {
 		}
 		var ps []string
 		for i := 1; i <= 11; i++ {
-			in := core.PlayerInput{Name: fmt.Sprintf("%s Player %02d", name, i), DistrictID: devseed.ID("districts", district),
-				PlayerTypeID: devseed.ID("player_types", "BATTER"), BattingStyleID: sp(devseed.ID("batting_styles", "RHB")), Age: 18 + i}
+			in := core.PlayerInput{Name: fmt.Sprintf("%s Player %02d", name, i), DistrictID: ref("districts", district),
+				PlayerTypeID: ref("player_types", "BATTER"), BattingStyleID: sp(ref("batting_styles", "RHB")), Age: 18 + i}
 			if i >= 7 {
-				in.PlayerTypeID, in.BattingStyleID = devseed.ID("player_types", "BOWLER"), nil
-				in.BowlingTypeIDs = []string{devseed.ID("bowling_types", devseed.BowlingTypes[i%8][0])}
+				in.PlayerTypeID, in.BattingStyleID = ref("player_types", "BOWLER"), nil
+				in.BowlingTypeIDs = []string{ref("bowling_types", devseed.BowlingTypes[i%8][0])}
 			}
 			p, err := e.CreatePlayer(ctx, in)
 			if err != nil {
@@ -90,8 +100,8 @@ func Enter(ctx context.Context, e *core.Env, now time.Time) (Result, error) {
 		return r, err
 	}
 	A, B := r.PlayersA, r.PlayersB
-	bowled, caught, runout, notout, lbw := sp(devseed.ID("dismissal_types", "BOWLED")), sp(devseed.ID("dismissal_types", "CAUGHT")),
-		sp(devseed.ID("dismissal_types", "RUN_OUT")), sp(devseed.ID("dismissal_types", "NOT_OUT")), sp(devseed.ID("dismissal_types", "LBW"))
+	bowled, caught, runout, notout, lbw := sp(ref("dismissal_types", "BOWLED")), sp(ref("dismissal_types", "CAUGHT")),
+		sp(ref("dismissal_types", "RUN_OUT")), sp(ref("dismissal_types", "NOT_OUT")), sp(ref("dismissal_types", "LBW"))
 
 	// Innings 1: Kanpur 155/3 (20). Bat 144, extras 11 (b2 lb3 wd5 nb1).
 	i1, err := e.CreateInnings(ctx, r.MatchID, core.InningsInput{InningsNumber: 1, BattingTeamID: r.TeamAID, StartedAt: sp("10:00"),
@@ -192,7 +202,7 @@ func Enter(ctx context.Context, e *core.Env, now time.Time) (Result, error) {
 		return r, err
 	}
 	r.InningsIDs = []string{i1, i2}
-	err = e.SetResult(ctx, r.MatchID, core.ResultInput{ResultTypeID: sp(devseed.ID("result_types", "WIN")), WinnerTeamID: &r.TeamBID,
+	err = e.SetResult(ctx, r.MatchID, core.ResultInput{ResultTypeID: sp(ref("result_types", "WIN")), WinnerTeamID: &r.TeamBID,
 		WinMargin: ip(4), WinMarginType: sp("wickets"), PlayerOfMatchID: &B[3], ResultText: sp("Lucknow won by 4 wickets")})
 	return r, err
 }

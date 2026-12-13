@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -66,13 +67,13 @@ func run() error {
 		return err
 	}
 	level := slog.LevelInfo
-	if app.IsDev() {
+	if strings.HasSuffix(app.Version, "-dev") {
 		level = slog.LevelDebug
 	}
 	log, wailsLog, logCloser := logging.Setup(paths.Logs(), level)
 	defer logCloser.Close()
 	slog.SetDefault(log)
-	log.Info("starting", "version", app.Version, "dev", app.IsDev())
+	log.Info("starting", "version", app.Version)
 
 	settings, err := platform.LoadSettings(paths.Settings())
 	if err != nil {

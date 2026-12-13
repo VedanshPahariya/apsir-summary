@@ -137,7 +137,8 @@ func ip(n int) *int       { return &n }
 // and a match, all confirmed by the "server" unless keepPending.
 type matchFixture struct {
 	tournament, teamA, teamB, match string
-	playersA, playersB             []string
+	ground                          string
+	playersA, playersB              []string
 }
 
 func (h *harness) buildMatch(keepPending bool) matchFixture {
@@ -161,8 +162,10 @@ func (h *harness) buildMatch(keepPending bool) matchFixture {
 	}
 	f.teamA, f.playersA = mk("Kanpur")
 	f.teamB, f.playersB = mk("Lucknow")
+	f.ground, err = h.env.CreateMaster(h.ctx, "ground", MasterInput{Name: "Harness Ground"})
+	h.must(err)
 	f.match, err = h.env.CreateMatch(h.ctx, MatchHeaderInput{TournamentID: f.tournament, TeamAID: f.teamA, TeamBID: f.teamB,
-		MatchDate: "2026-12-01", OversPerInnings: ip(20), TossWinnerTeamID: sp(f.teamA), TossDecision: sp("bat")})
+		MatchDate: "2026-12-01", OversPerInnings: ip(20), TossWinnerTeamID: sp(f.teamA), TossDecision: sp("bat"), GroundID: sp(f.ground)})
 	h.must(err)
 	h.must(h.env.SetSquad(h.ctx, f.match, f.teamA, f.playersA))
 	h.must(h.env.SetSquad(h.ctx, f.match, f.teamB, f.playersB))

@@ -10,9 +10,9 @@ import { BIFilterBar, describeRange, useBIFilters } from "@/components/common/bi
 import { Kpi } from "@/components/common/kpi";
 import { EmptyState, ErrorState, LoadingBlock, Page, PageHeader } from "@/components/common/page";
 import { MatchStatus } from "@/components/common/status";
-import { AppService, DevService, ReportService, type R } from "@/lib/api";
+import { ReportService, type R } from "@/lib/api";
 import { formatDate, formatDateTime, formatMonth } from "@/lib/format";
-import { useAction, useApi } from "@/lib/query";
+import { useApi } from "@/lib/query";
 import { findingLabel } from "@/pages/matches/ScorecardView";
 
 const statusConfig = {
@@ -64,8 +64,6 @@ function RankBars({ rows, valueKey, label, color }: { rows: { name: string; valu
 }
 
 function GetStarted() {
-  const seed = useAction(() => DevService.SeedFakeData(), { success: "Sample data loaded" });
-  const version = useApi(["version"], () => AppService.VersionInfo());
   const steps = [
     { n: 1, t: "Add teams and players", d: "Create teams, register players and put them on rosters.", to: "/teams" },
     { n: 2, t: "Create a tournament and match", d: "Pick the two teams, date, ground and overs.", to: "/matches" },
@@ -75,7 +73,7 @@ function GetStarted() {
     <Card className="border-primary/20 bg-primary/[0.03]">
       <CardHeader>
         <CardTitle className="text-base">Get started</CardTitle>
-        <CardDescription>Your dashboard fills in as you enter matches. Everything is saved on this computer.</CardDescription>
+        <CardDescription>Your dashboard fills in as you enter matches. Everything is saved on this computer and synced with the UPCA server.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3 md:grid-cols-4">
         {steps.map((s) => (
@@ -85,14 +83,6 @@ function GetStarted() {
             <div className="text-xs text-muted-foreground">{s.d}</div>
           </Link>
         ))}
-        {version.data?.dev_mode && (
-          <div className="flex flex-col justify-center gap-2 rounded-md border border-dashed p-3">
-            <div className="text-sm font-medium">Just exploring?</div>
-            <Button size="sm" variant="outline" onClick={() => seed.mutate(undefined)} disabled={seed.isPending}>
-              Load sample data
-            </Button>
-          </div>
-        )}
       </CardContent>
     </Card>
   );

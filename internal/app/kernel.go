@@ -9,19 +9,20 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
-
+	"github.com/upca/cricketsummary/internal/apiclient"
 	"github.com/upca/cricketsummary/internal/apperr"
+	"github.com/upca/cricketsummary/internal/auth"
 	"github.com/upca/cricketsummary/internal/clock"
 	"github.com/upca/cricketsummary/internal/core"
-	"github.com/upca/cricketsummary/internal/devseed"
 	"github.com/upca/cricketsummary/internal/platform"
 	"github.com/upca/cricketsummary/internal/platform/secretstore"
 	"github.com/upca/cricketsummary/internal/query"
 	"github.com/upca/cricketsummary/internal/store"
+	"github.com/upca/cricketsummary/internal/syncengine"
 )
 
 // Auth states (Section 3.5).
@@ -30,22 +31,28 @@ const (
 	StateLoginRequired     = "LOGIN_REQUIRED"
 	StateConnectToContinue = "CONNECT_TO_CONTINUE"
 	StateTOTPRequired      = "TOTP_REQUIRED"
-	StateReady             = "READY"
-	StateReadyOffline      = "READY_OFFLINE"
-	StateRecovery          = "RECOVERY"
+	// StateTOTPSetupRequired asks for a fresh code to provision offline TOTP.
+	StateTOTPSetupRequired = "TOTP_SETUP_REQUIRED"
+	// StatePasswordChangeRequired allows only change password and logout.
+	StatePasswordChangeRequired = "PASSWORD_CHANGE_REQUIRED"
+	StateReady                  = "READY"
+	StateReadyOffline           = "READY_OFFLINE"
+	StateRecovery               = "RECOVERY"
 )
 
 // UserSession is the open database of the signed-in user.
 type UserSession struct {
 	UserID  string
-	Dev     bool
 	DB      *store.DB
 	Env     *core.Env
 	Q       query.Queries
 	Session core.Session
 
+	Sync *syncengine.Engine
+
 	coalescer *Coalescer
 	sup       *Supervisor
+	nudge     chan struct{}
 }
 
 // Kernel owns every long-lived service of the process.
@@ -56,6 +63,8 @@ type Kernel struct {
 	Secrets  secretstore.Store
 	Log      *slog.Logger
 	Clock    clock.Clock
+	API      *apiclient.Client
+	Auth     *auth.Manager
 
 	emit Emitter
 
@@ -67,14 +76,36 @@ type Kernel struct {
 	closing   bool
 }
 
-// NewKernel builds the kernel: paths → logging → settings → secret store.
-// Nothing here opens a user database.
+// NewKernel builds the kernel: paths → logging → settings → secret store →
+// API client → auth. Nothing here opens a user database.
 func NewKernel(paths platform.Paths, settings *platform.SettingsStore, secrets secretstore.Store, log *slog.Logger, emit Emitter) *Kernel {
 	if emit == nil {
 		emit = EmitterFunc(func(string, any) {})
 	}
-	return &Kernel{Cfg: DefaultConfig(), Paths: paths, Settings: settings, Secrets: secrets, Log: log, Clock: clock.Real{}, emit: emit,
+	k := &Kernel{Cfg: DefaultConfig(), Paths: paths, Settings: settings, Secrets: secrets, Log: log, Clock: clock.Real{}, emit: emit,
 		authState: AuthStateEvent{State: StateStarting}, dbHealth: DBHealthEvent{State: "ok"}}
+	var mgr *auth.Manager
+	k.API = apiclient.New(apiclient.Config{
+		BaseURL: k.BaseURL, AppVersion: Version, SyncSchema: k.Cfg.SyncSchemaVersion, Log: log,
+		RetryTries: k.Cfg.RetryTries, RetryMin: k.Cfg.RetryMin, RetryMax: k.Cfg.RetryMax,
+		OnResponse: func(m apiclient.Meta) {
+			if mgr != nil {
+				mgr.Observe(m)
+			}
+		},
+	})
+	mgr = auth.New(auth.Config{API: k.API, Secrets: secrets, Settings: settings, Clock: k.Clock, Log: log, AppVersion: Version,
+		RefreshBefore: k.Cfg.RefreshBeforeExpiry, OnSessionEnd: k.onSessionEnd})
+	k.Auth = mgr
+	return k
+}
+
+// BaseURL is the server address: Settings override, else the build default.
+func (k *Kernel) BaseURL() string {
+	if u := strings.TrimSpace(k.Settings.Get().APIBaseURL); u != "" {
+		return u
+	}
+	return APIBaseURL
 }
 
 // SetEmitter replaces the emitter once the Wails app exists.
@@ -137,63 +168,127 @@ func (k *Kernel) User() (*UserSession, error) {
 	return k.user, nil
 }
 
-// Start runs the startup state machine behind the splash. It never blocks
-// the UI thread: callers run it on a goroutine.
+// Start runs the startup state machine behind the splash (desktop §3.5).
+// It never blocks the UI thread: callers run it on a goroutine.
 func (k *Kernel) Start(ctx context.Context) {
 	k.step("settings", 10, "Reading settings")
 	if k.Settings.Recovered != "" {
 		k.send(EvNotice, NoticeEvent{Level: "warning", Code: "SETTINGS_RESET", Message: "Settings were damaged and have been reset. The old file was kept."})
 	}
-	g := k.Settings.Get()
-	k.step("unlock", 30, "Checking sign-in")
-	if IsDev() && g.DevLocalUserID != "" && g.LastUserID == g.DevLocalUserID {
-		if err := k.OpenUser(ctx, g.DevLocalUserID, core.Session{UserID: g.DevLocalUserID, Roles: []string{"user"}}, true); err != nil {
-			k.Log.Error("dev profile did not open", "err", err)
-			return
-		}
-		return
+	if w := k.Settings.Get().WipePending; w != "" {
+		k.step("wipe", 20, "Finishing a remote wipe")
+		k.finishWipe(ctx, w)
 	}
-	// Online/offline unlock with the Laravel backend lands with D6.
-	k.step("ready", 100, "Sign in required")
-	k.setAuth(AuthStateEvent{State: StateLoginRequired})
+	k.step("unlock", 30, "Checking sign-in")
+	out, err := k.Auth.Startup(ctx)
+	if err != nil {
+		k.Log.Error("startup sign-in check failed", "err", err)
+		if errors.Is(err, auth.ErrSecureStorage) {
+			k.send(EvNotice, NoticeEvent{Level: "error", Code: string(apperr.SecureStorageUnavailable), Message: apperr.Messages[apperr.SecureStorageUnavailable]})
+		}
+	}
+	if err := k.Advance(ctx, out); err != nil {
+		k.Log.Error("startup did not finish", "err", err)
+	}
 }
 
-// StartDevProfile creates (or reopens) the offline developer profile:
-// reference data from devseed, a completed snapshot, a local user (Q-D11).
-func (k *Kernel) StartDevProfile(ctx context.Context, name string, superAdmin bool) (string, error) {
-	if !IsDev() {
-		return "", apperr.WithMessage(apperr.Forbidden, "The developer profile is not available in this build.")
+// Advance moves the app to the state an auth step produced: READY and
+// READY_OFFLINE open the user's database; every other state waits for the
+// user. No database is ever opened without a verified session.
+func (k *Kernel) Advance(ctx context.Context, out auth.Outcome) error {
+	switch out.State {
+	case auth.StateReady, auth.StateReadyOffline:
+		return k.openAuthenticated(ctx, out)
+	case "":
+		out.State = auth.StateLoginRequired
 	}
-	g := k.Settings.Get()
-	id := g.DevLocalUserID
-	if id == "" {
-		id = uuid.Must(uuid.NewV7()).String()
+	if out.State == auth.StateLoginRequired {
+		k.CloseUser()
 	}
-	roles := []string{"user"}
-	if superAdmin {
-		roles = []string{"super_admin"}
+	k.step("ready", 100, "Waiting for sign-in")
+	ev := AuthStateEvent{State: out.State, Reason: out.Reason}
+	if out.UserID != "" {
+		uid := out.UserID
+		ev.User = &uid
 	}
-	k.CloseUser()
-	if err := k.OpenUser(ctx, id, core.Session{UserID: id, Roles: roles}, true); err != nil {
-		return "", err
+	if gi := k.Auth.GrantInfo(); gi.OfflineUntil != "" && out.State != auth.StateLoginRequired {
+		ev.OfflineUntil = &gi.OfflineUntil
 	}
-	u, _ := k.User()
-	if err := devseed.Seed(ctx, u.DB, devseed.Options{UserID: id, UserName: name, Roles: roles}); err != nil {
-		return "", apperr.From(err)
+	k.setAuth(ev)
+	return nil
+}
+
+// openAuthenticated opens (or keeps) the signed-in user's database.
+func (k *Kernel) openAuthenticated(ctx context.Context, out auth.Outcome) error {
+	sess := core.Session{UserID: out.UserID, ServerDeviceID: k.Auth.ServerDeviceID(), Roles: k.Auth.Roles()}
+	if u, err := k.User(); err == nil && u.UserID == out.UserID {
+		k.mu.Lock()
+		u.Session = sess
+		k.mu.Unlock()
+	} else {
+		k.CloseUser()
+		if err := k.OpenUser(ctx, out.UserID, sess); err != nil {
+			return err
+		}
 	}
-	if err := k.Settings.Update(func(s *platform.GlobalSettings) { s.DevLocalUserID = id; s.LastUserID = id }); err != nil {
-		return "", apperr.From(err)
+	k.saveProfile(ctx)
+	k.publishReady()
+	return nil
+}
+
+// publishReady emits READY (online) or READY_OFFLINE with the grant window.
+func (k *Kernel) publishReady() {
+	u, err := k.User()
+	if err != nil {
+		return
 	}
-	k.mu.Lock()
-	u.Session.Roles = roles
-	k.mu.Unlock()
-	k.setAuth(AuthStateEvent{State: StateReadyOffline, User: &id, Reason: "developer profile"})
-	return id, nil
+	state := StateReadyOffline
+	if k.Auth.Online() {
+		state = StateReady
+	}
+	uid := u.UserID
+	ev := AuthStateEvent{State: state, User: &uid}
+	if until := k.Auth.GrantInfo().OfflineUntil; until != "" {
+		ev.OfflineUntil = &until
+	}
+	k.setAuth(ev)
+	k.NudgeSync()
+}
+
+// saveProfile stores the server's user payload in local_user (no secrets).
+func (k *Kernel) saveProfile(ctx context.Context) {
+	p := k.Auth.Profile()
+	u, err := k.User()
+	if p == nil || err != nil || p.ID != u.UserID {
+		return
+	}
+	roles, _ := json.Marshal(p.Roles)
+	perms, _ := json.Marshal(append([]string{}, p.Permissions...))
+	now := time.Now().UTC().Format(time.RFC3339)
+	err = u.DB.Write(ctx, func(tx store.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO local_user (id, phone, username, name, roles, permissions, two_factor_enabled, must_change_password, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (id) DO UPDATE SET phone = excluded.phone, username = excluded.username, name = excluded.name, roles = excluded.roles,
+			permissions = excluded.permissions, two_factor_enabled = excluded.two_factor_enabled,
+			must_change_password = excluded.must_change_password, updated_at = excluded.updated_at`,
+			p.ID, p.Phone, p.Username, p.Name, string(roles), string(perms), b2i(p.TwoFactorEnabled), b2i(p.MustChangePassword), now)
+		return err
+	})
+	if err != nil {
+		k.Log.Warn("profile not saved", "err", err)
+	}
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // OpenUser opens and health-checks a user's database (Section 5.5), then
 // starts its workers. Recovery states stop here without creating anything.
-func (k *Kernel) OpenUser(ctx context.Context, userID string, sess core.Session, dev bool) error {
+func (k *Kernel) OpenUser(ctx context.Context, userID string, sess core.Session) error {
 	if err := k.Paths.EnsureUser(userID); err != nil {
 		return apperr.From(err)
 	}
@@ -258,13 +353,13 @@ func (k *Kernel) OpenUser(ctx context.Context, userID string, sess core.Session,
 
 	var rolesJSON sql.NullString
 	_ = db.Reader().QueryRowContext(ctx, "SELECT roles FROM local_user WHERE id = ?", userID).Scan(&rolesJSON)
-	if rolesJSON.Valid {
+	if rolesJSON.Valid && len(sess.Roles) == 0 {
 		var roles []string
 		if json.Unmarshal([]byte(rolesJSON.String), &roles) == nil && len(roles) > 0 {
 			sess.Roles = roles
 		}
 	}
-	u := &UserSession{UserID: userID, Dev: dev, DB: db, Session: sess, Q: query.Queries{DB: db}}
+	u := &UserSession{UserID: userID, DB: db, Session: sess, Q: query.Queries{DB: db}}
 	u.coalescer = NewCoalescer(EmitterFunc(k.send), k.Cfg.DataChangedCoalesce)
 	u.Env = core.NewEnv(db, func() (core.Session, error) {
 		k.mu.RLock()
@@ -274,7 +369,15 @@ func (k *Kernel) OpenUser(ctx context.Context, userID string, sess core.Session,
 		}
 		return k.user.Session, nil
 	})
-	u.Env.OnCommit = u.coalescer.Add
+	u.nudge = make(chan struct{}, 1)
+	u.Env.OnCommit = func(c []core.Change) {
+		u.coalescer.Add(c)
+		select {
+		case u.nudge <- struct{}{}:
+		default:
+		}
+	}
+	u.Sync = k.newSyncEngine(u)
 	db.SetOnCorrupt(func(err error) {
 		k.Log.Error("database corruption detected", "err", err)
 		k.recoveryLog(userID, "corruption_detected", map[string]any{"error": err.Error()})
@@ -290,11 +393,6 @@ func (k *Kernel) OpenUser(ctx context.Context, userID string, sess core.Session,
 	}
 	k.setHealth("ok", "")
 	k.step("ready", 100, "Ready")
-	state := StateReadyOffline
-	if !dev {
-		state = StateReady
-	}
-	k.setAuth(AuthStateEvent{State: state, User: &userID})
 	return nil
 }
 
@@ -356,6 +454,8 @@ func (k *Kernel) workers(u *UserSession) []Worker {
 	backups, _ := k.Paths.Backups(u.UserID)
 	var lastSeq int64 = -1
 	return []Worker{
+		k.authWorker(),
+		k.syncWorker(u),
 		{Name: "checkpoint", Run: Every(k.Cfg.CheckpointInterval, func(ctx context.Context) error {
 			if err := u.DB.Checkpoint(ctx, "PASSIVE"); err != nil {
 				k.Log.Warn("checkpoint failed", "err", err)
@@ -398,15 +498,6 @@ func (k *Kernel) CloseUser() {
 	if err := u.DB.Close(); err != nil {
 		k.Log.Error("database close", "err", err)
 	}
-}
-
-// SignOut closes the local session (data stays on this device), forgets the
-// last user so the next launch shows sign-in, and emits LOGIN_REQUIRED.
-func (k *Kernel) SignOut() error {
-	k.CloseUser()
-	err := k.Settings.Update(func(s *platform.GlobalSettings) { s.LastUserID = "" })
-	k.setAuth(AuthStateEvent{State: StateLoginRequired})
-	return err
 }
 
 // Shutdown is the clean shutdown path (window close, log-off, shutdown):

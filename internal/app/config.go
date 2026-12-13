@@ -6,38 +6,39 @@ import "time"
 
 // Build-time values, set with -ldflags "-X github.com/upca/cricketsummary/internal/app.Version=…".
 var (
-	Version    = "0.1.0-dev"
-	APIBaseURL = "https://api.upca.example/api/v1" // placeholder until the owner supplies it
-	// DevMode enables the offline developer profile and DevService (Q-D11).
-	// Release packaging sets it to "false".
-	DevMode = "true"
+	Version = "0.1.0-dev"
+	// APIBaseURL is the default server; Settings can override it. Release
+	// packaging sets the production HTTPS address (owner decision 3).
+	APIBaseURL = "http://localhost:8000/api/v1"
+	// RequireHTTPS refuses plain-HTTP server addresses (release builds).
+	RequireHTTPS = "false"
 )
 
 // Config holds every Section 2.5 tunable.
 type Config struct {
-	SyncSchemaVersion    int
-	ConnectTimeout       time.Duration
-	RequestTimeout       time.Duration
-	PushTimeout          time.Duration
-	RetryTries           int
-	RetryMin, RetryMax   time.Duration
-	PushDebounce         time.Duration
-	AutoSyncInterval     time.Duration
-	PushMaxMutations     int
-	PushMaxBytes         int
-	PullLimit            int
-	SnapshotLimit        int
-	RefreshBeforeExpiry  time.Duration
-	ClockRollbackTol     time.Duration
-	BusyTimeoutMS        int
-	WALAutoCheckpoint    int
-	CheckpointInterval   time.Duration
-	BackupCheckInterval  time.Duration
-	PageSizeDefault      int
-	PageSizeMax          int
-	ShutdownWait         time.Duration
-	FullIntegrityEvery   time.Duration
-	DataChangedCoalesce  time.Duration
+	SyncSchemaVersion   int
+	ConnectTimeout      time.Duration
+	RequestTimeout      time.Duration
+	PushTimeout         time.Duration
+	RetryTries          int
+	RetryMin, RetryMax  time.Duration
+	PushDebounce        time.Duration
+	AutoSyncInterval    time.Duration
+	PushMaxMutations    int
+	PushMaxBytes        int
+	PullLimit           int
+	SnapshotLimit       int
+	RefreshBeforeExpiry time.Duration
+	ClockRollbackTol    time.Duration
+	BusyTimeoutMS       int
+	WALAutoCheckpoint   int
+	CheckpointInterval  time.Duration
+	BackupCheckInterval time.Duration
+	PageSizeDefault     int
+	PageSizeMax         int
+	ShutdownWait        time.Duration
+	FullIntegrityEvery  time.Duration
+	DataChangedCoalesce time.Duration
 }
 
 // DefaultConfig returns the Section 2.5 defaults.
@@ -55,5 +56,5 @@ func DefaultConfig() Config {
 	}
 }
 
-// IsDev reports whether the developer profile is allowed in this build.
-func IsDev() bool { return DevMode == "true" }
+// HTTPSOnly reports whether this build refuses plain-HTTP servers.
+func HTTPSOnly() bool { return RequireHTTPS == "true" }

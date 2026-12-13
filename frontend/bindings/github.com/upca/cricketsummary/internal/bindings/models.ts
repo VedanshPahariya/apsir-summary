@@ -3,10 +3,27 @@
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as apiclient$0 from "../apiclient/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as app$0 from "../app/models.js";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import * as store$0 from "../store/models.js";
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as syncengine$0 from "../syncengine/models.js";
+
+/**
+ * AdminQuery pages an admin list.
+ */
+export interface AdminQuery {
+    "q": string;
+    "filters": { [_ in string]?: string } | null;
+    "sort": string;
+    "cursor": string;
+    "limit": number;
+}
 
 /**
  * DatabaseInfo describes the local data file.
@@ -30,6 +47,34 @@ export interface ExportResult {
 }
 
 /**
+ * HistoryPage is one page of a record's audit history.
+ */
+export interface HistoryPage {
+    "items": ({ [_ in string]?: any } | null)[] | null;
+    "next_cursor": string;
+    "has_more": boolean;
+}
+
+/**
+ * LoginResult tells the sign-in screen what comes next.
+ */
+export interface LoginResult {
+    /**
+     * ok | two_factor_required | device_limit
+     */
+    "result": string;
+    "state": string;
+    "devices"?: apiclient$0.Device[] | null;
+}
+
+/**
+ * RecoveryCodes are shown once and never stored.
+ */
+export interface RecoveryCodes {
+    "codes": string[] | null;
+}
+
+/**
  * RecoveryState is the recovery screen's data.
  */
 export interface RecoveryState {
@@ -39,15 +84,32 @@ export interface RecoveryState {
 }
 
 /**
- * ServerStatus describes the backend connection for the login screen.
+ * ServerRevisionPage is one page of server match revisions.
+ */
+export interface ServerRevisionPage {
+    "items": apiclient$0.Revision[] | null;
+    "next_cursor": string;
+    "has_more": boolean;
+}
+
+/**
+ * ServerStatus describes the server connection for the sign-in screen.
  */
 export interface ServerStatus {
     /**
-     * not_configured | unreachable | online
+     * online | unreachable
      */
     "state": string;
     "message": string;
-    "offline_available": boolean;
+    "server_url": string;
+}
+
+/**
+ * ServerValidation is the server's consistency verdict.
+ */
+export interface ServerValidation {
+    "consistent": boolean;
+    "findings": ({ [_ in string]?: any } | null)[] | null;
 }
 
 /**
@@ -55,10 +117,28 @@ export interface ServerStatus {
  */
 export interface SessionInfo {
     "user_id": string;
+    "name": string;
+    "username": string;
+    "phone": string;
     "roles": string[] | null;
     "super_admin": boolean;
-    "developer_profile": boolean;
     "state": string;
+    "online": boolean;
+    "offline_until": string;
+    "two_factor_enabled": boolean;
+    "authenticator_ready": boolean;
+    "must_change_password": boolean;
+    "clock_warning": boolean;
+    "upgrade_message": string;
+}
+
+/**
+ * SetupInfo is shown once while adding the authenticator.
+ */
+export interface SetupInfo {
+    "otpauth_uri": string;
+    "qr_svg": string;
+    "manual_key": string;
 }
 
 /**
@@ -73,12 +153,23 @@ export interface StartupState {
 /**
  * SyncStatus is the sync:state payload (Section 7.8).
  */
-export interface SyncStatus {
-    "state": string;
-    "pending_count": number;
-    "failed_count": number;
-    "review_count": number;
-    "last_success_at": string | null;
+export type SyncStatus = syncengine$0.State;
+
+/**
+ * TemporaryPassword is shown once to the Super Admin.
+ */
+export interface TemporaryPassword {
+    "temporary_password": string;
+}
+
+/**
+ * TwoFactorStatus is GET /auth/2fa.
+ */
+export interface TwoFactorStatus {
+    "enabled": boolean;
+    "confirmed_at": string | null;
+    "backup_codes_left": number;
+    "authenticator_ready": boolean;
 }
 
 /**
@@ -92,10 +183,18 @@ export interface UIPrefs {
 }
 
 /**
+ * UnlockStatus reports a lockout after wrong codes.
+ */
+export interface UnlockStatus {
+    "locked_until": string;
+    "failed": number;
+}
+
+/**
  * VersionInfo describes this build.
  */
 export interface VersionInfo {
     "version": string;
-    "dev_mode": boolean;
     "formula_set": string;
+    "server_url": string;
 }

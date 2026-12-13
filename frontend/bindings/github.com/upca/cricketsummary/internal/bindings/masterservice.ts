@@ -17,6 +17,10 @@ import * as core$0 from "../core/models.js";
 // @ts-ignore: Unused imports
 import * as query$0 from "../query/models.js";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
 /**
  * CanEdit says whether a record can be changed, and how.
  * Example: MasterService.CanEdit("tournaments", "<id>") → {mode: "direct", reason: "owner"}
@@ -58,11 +62,37 @@ export function Get(kind: string, id: string): $CancellablePromise<query$0.Maste
 }
 
 /**
+ * History reads a record's audit history from the server (owner or Super Admin).
+ * kind: tournament | ground | umpire | referee | scorer | player | team.
+ * Example: MasterService.History("player", "<id>", "") → {items: [{event, before, after, at}]}
+ */
+export function History(kind: string, id: string, cursor: string): $CancellablePromise<$models.HistoryPage> {
+    return $Call.ByID(2099450947, kind, id, cursor);
+}
+
+/**
  * List lists one kind ("tournament", "ground", "umpire", "referee", "scorer").
  * Example: MasterService.List("ground", {q: "park", limit: 50}) → {items, next_cursor, has_more}
  */
 export function List(kind: string, q: query$0.ListQuery): $CancellablePromise<query$0.Page<query$0.MasterListItem>> {
     return $Call.ByID(1280419981, kind, q);
+}
+
+/**
+ * ResolveOrCreate returns the existing ground/umpire/referee/scorer with the
+ * same normalized name, or creates it. Example: MasterService.ResolveOrCreate("umpire", {name: "R. Kumar"}) → {id: "0193…", created: true}
+ */
+export function ResolveOrCreate(kind: string, $in: core$0.ResolveMasterInput): $CancellablePromise<core$0.ResolveResult> {
+    return $Call.ByID(4275324594, kind, $in);
+}
+
+/**
+ * ResolveOrCreateTournament returns the existing tournament with the same
+ * normalized name, or creates it from the given fields.
+ * Example: MasterService.ResolveOrCreateTournament({name: "UP T20", competition_category_id: "…"}) → {id: "0193…", created: true}
+ */
+export function ResolveOrCreateTournament($in: core$0.ResolveTournamentInput): $CancellablePromise<core$0.ResolveResult> {
+    return $Call.ByID(1675714925, $in);
 }
 
 /**

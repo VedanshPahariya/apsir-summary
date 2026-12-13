@@ -329,15 +329,3 @@ func (s *SettingsService) SetUIPrefs(_ context.Context, p UIPrefs) error {
 	return fail(s.k.Settings.Update(func(g *platform.GlobalSettings) { g.Theme = p.Theme }))
 }
 
-// ServerStatus describes the backend connection for the login screen.
-type ServerStatus struct {
-	State   string `json:"state"` // not_configured | unreachable | online
-	Message string `json:"message"`
-	Offline bool   `json:"offline_available"`
-}
-
-// ServerStatus reports whether online sign-in is possible.
-// Example: AuthService.ServerStatus() → {state: "not_configured", offline_available: true}
-func (s *AuthService) ServerStatus(_ context.Context) (ServerStatus, error) {
-	return ServerStatus{State: "not_configured", Message: "Online sign-in will be available when the UPCA server is connected.", Offline: app.IsDev()}, nil
-}

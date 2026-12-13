@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DatabaseBackup, FlaskConical, FolderOpen, HardDriveDownload, Monitor, Moon, RotateCcw, Sun } from "lucide-react";
+import { DatabaseBackup, FolderOpen, HardDriveDownload, Monitor, Moon, RotateCcw, Sun } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Confirm } from "@/components/common/confirm";
 import { Page, PageHeader, Spinner } from "@/components/common/page";
-import { AppService, DevService, ExportService, SettingsService } from "@/lib/api";
+import { AppService, ExportService, SettingsService } from "@/lib/api";
 import { toAppError } from "@/lib/apperror";
 import { useAuth } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
@@ -26,7 +26,6 @@ export default function Settings() {
   const version = useApi(["version"], () => AppService.VersionInfo());
   const backupNow = useAction(() => SettingsService.BackupNow(), { success: "Backup created and verified" });
   const restore = useAction((id: string) => SettingsService.RestoreBackup(id), { success: "Backup restored. Your previous data was kept in quarantine." });
-  const seed = useAction(() => DevService.SeedFakeData(), { success: "Sample tournament, teams and a completed match added" });
   const [exporting, setExporting] = useState<string | null>(null);
 
   async function exportBackup(id: string) {
@@ -142,26 +141,12 @@ export default function Settings() {
             <Row label="App" value="UPCA Cricket Summary by AP Sir" />
             <Row label="Version" value={version.data?.version ?? "—"} />
             <Row label="Formula set" value={<span>{version.data?.formula_set} <Badge variant="outline">provisional</Badge></span>} />
-            <Row label="Signed in as" value={session?.developer_profile ? "Offline profile" : session?.user_id ?? "—"} />
+            <Row label="Signed in as" value={session?.name || session?.username || "—"} />
+            <Row label="Server" value={<span className="break-all font-mono text-xs">{version.data?.server_url ?? "—"}</span>} />
           </CardContent>
         </Card>
       </div>
 
-      {version.data?.dev_mode && (
-        <Card className="border-dashed">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <FlaskConical className="size-4" /> Developer tools
-            </CardTitle>
-            <CardDescription>Only in development builds. Sample data stays on this computer and is never synced.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button variant="outline" onClick={() => seed.mutate(undefined)} disabled={seed.isPending}>
-              {seed.isPending && <Spinner />} Load sample data (tournament, 2 teams, completed T20)
-            </Button>
-          </CardContent>
-        </Card>
-      )}
     </Page>
   );
 }

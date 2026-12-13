@@ -156,20 +156,6 @@ func (s *MatchService) Revisions(ctx context.Context, id string, q query.ListQue
 	return p, fail(err)
 }
 
-// Finalize finalizes a match on the server. Like lock acquire/release and
-// server validation it is online-only (DA2) and arrives with the backend
-// integration; a User's override reason is refused before any request.
-// Example: MatchService.Finalize("<match>", "") → error NEEDS_CONNECTION
-func (s *MatchService) Finalize(_ context.Context, id, overrideReason string) error {
-	if overrideReason != "" {
-		if err := s.superAdmin(); err != nil {
-			return err
-		}
-	}
-	_ = id
-	return apperr.New(apperr.NeedsConnection)
-}
-
 // ── InningsService ──────────────────────────────────────────────────────
 
 // InningsService covers innings and every scorecard section.

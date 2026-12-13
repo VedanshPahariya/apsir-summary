@@ -15,6 +15,10 @@ export type {
     OfficialsInput,
     OverInput,
     PlayerInput,
+    ResolveMasterInput,
+    ResolveResult,
+    ResolveTeamInput,
+    ResolveTournamentInput,
     ResultInput,
     TeamInput,
     TournamentInput

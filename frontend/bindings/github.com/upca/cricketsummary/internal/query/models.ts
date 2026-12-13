@@ -71,6 +71,23 @@ export interface BowlingView {
 }
 
 /**
+ * ConflictItem is a sync_conflicts row as the sync views show it.
+ */
+export interface ConflictItem {
+    "id": string;
+    "match_id": string | null;
+    "resource_type": string;
+    "resource_id": string;
+    "mutation_id": string | null;
+    "kind": string;
+    "status": string;
+    "incoming": json$0.RawMessage;
+    "resolution_note": string | null;
+    "resolved_at": string | null;
+    "created_at": string | null;
+}
+
+/**
  * Dashboard is the local dashboard summary (BE §10.15 /dashboard/summary,
  * computed from what this device holds).
  */

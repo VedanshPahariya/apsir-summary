@@ -102,13 +102,24 @@ func ValidateMatchHeader(h MatchHeader, current *MatchHeader, ref RefData) error
 	if h.MatchNumber != nil {
 		checkLen(&c, "match_number", *h.MatchNumber, 0, 20)
 	}
-	if h.OversPerInnings != nil && (*h.OversPerInnings < 1 || *h.OversPerInnings > 999) {
+	// A match summary cannot be created or edited without overs, a ground
+	// and the toss outcome (owner decision, stricter than the backend).
+	if h.OversPerInnings == nil {
+		c.Add("overs_per_innings", "Overs per side is required.")
+	} else if *h.OversPerInnings < 1 || *h.OversPerInnings > 999 {
 		c.Add("overs_per_innings", "Overs per side must be between 1 and 999.")
 	}
-	if h.TossWinnerTeamID != nil && *h.TossWinnerTeamID != "" && *h.TossWinnerTeamID != h.TeamAID && *h.TossWinnerTeamID != h.TeamBID {
+	if h.GroundID == nil || *h.GroundID == "" {
+		c.Add("ground_id", "The ground is required.")
+	}
+	if h.TossWinnerTeamID == nil || *h.TossWinnerTeamID == "" {
+		c.Add("toss_winner_team_id", "The toss winner is required.")
+	} else if *h.TossWinnerTeamID != h.TeamAID && *h.TossWinnerTeamID != h.TeamBID {
 		c.Add("toss_winner_team_id", "The toss winner must be one of the two teams.")
 	}
-	if h.TossDecision != nil && *h.TossDecision != "" && *h.TossDecision != "bat" && *h.TossDecision != "bowl" {
+	if h.TossDecision == nil || *h.TossDecision == "" {
+		c.Add("toss_decision", "The toss decision is required.")
+	} else if *h.TossDecision != "bat" && *h.TossDecision != "bowl" {
 		c.Add("toss_decision", "Must be bat or bowl.")
 	}
 	if _, ok := ParseDate(h.MatchDate); !ok {

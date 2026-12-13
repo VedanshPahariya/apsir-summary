@@ -20,6 +20,18 @@ import * as formulas$0 from "../formulas/models.js";
 // @ts-ignore: Unused imports
 import * as query$0 from "../query/models.js";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
+/**
+ * AcquireLock takes this match's lock for this device (online).
+ * Example: MatchService.AcquireLock("<match>") → null
+ */
+export function AcquireLock(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2802470173, id);
+}
+
 /**
  * CanEdit returns direct | review | read_only for the match.
  * Example: MatchService.CanEdit("<match id>") → {mode: "direct", reason: "lock_held"}
@@ -62,10 +74,9 @@ export function Delete(id: string): $CancellablePromise<void> {
 }
 
 /**
- * Finalize finalizes a match on the server. Like lock acquire/release and
- * server validation it is online-only (DA2) and arrives with the backend
- * integration; a User's override reason is refused before any request.
- * Example: MatchService.Finalize("<match>", "") → error NEEDS_CONNECTION
+ * Finalize sends pending changes, then finalizes on the server (online).
+ * A User's override reason is refused before any request.
+ * Example: MatchService.Finalize("<match>", "") → null
  */
 export function Finalize(id: string, overrideReason: string): $CancellablePromise<void> {
     return $Call.ByID(2314159288, id, overrideReason);
@@ -90,11 +101,35 @@ export function List(q: query$0.ListQuery): $CancellablePromise<query$0.Page<que
 }
 
 /**
+ * ReleaseLock sends pending changes first, then releases the lock (DA11).
+ * Example: MatchService.ReleaseLock("<match>") → null
+ */
+export function ReleaseLock(id: string): $CancellablePromise<void> {
+    return $Call.ByID(3793471836, id);
+}
+
+/**
  * Revisions lists the match's local change history, newest first.
  * Example: MatchService.Revisions("<match>", {limit: 50}) → {items: [{entity_type, operation, before, after}]}
  */
 export function Revisions(id: string, q: query$0.ListQuery): $CancellablePromise<query$0.Page<query$0.Revision>> {
     return $Call.ByID(3515902824, id, q);
+}
+
+/**
+ * ServerRevisions reads the server's revision history (online).
+ * Example: MatchService.ServerRevisions("<match>", "") → {items: [{entity_type, operation, before, after, user_id}], has_more: false}
+ */
+export function ServerRevisions(id: string, cursor: string): $CancellablePromise<$models.ServerRevisionPage> {
+    return $Call.ByID(756941041, id, cursor);
+}
+
+/**
+ * ServerValidate runs the server's consistency checks (online).
+ * Example: MatchService.ServerValidate("<match>") → {consistent: false, findings: [{code: "RUNS_MISMATCH", …}]}
+ */
+export function ServerValidate(id: string): $CancellablePromise<$models.ServerValidation> {
+    return $Call.ByID(2793696459, id);
 }
 
 /**

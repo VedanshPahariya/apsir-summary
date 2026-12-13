@@ -1,5 +1,9 @@
 import {
   BarChart3,
+  BookMarked,
+  GitPullRequest,
+  KeyRound,
+  UserCog,
   CalendarRange,
   Database,
   Flag,
@@ -20,7 +24,7 @@ export interface NavItem {
 
 export const navMain: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/matches", label: "Matches", icon: CalendarRange },
+  { to: "/matches", label: "Match Summary", icon: CalendarRange },
   { to: "/reports", label: "Reports", icon: BarChart3 },
 ];
 
@@ -34,6 +38,13 @@ export const navRecords: NavItem[] = [
 export const navSystem: NavItem[] = [
   { to: "/sync", label: "Sync & data", icon: Database },
   { to: "/settings", label: "Settings", icon: Settings },
+];
+
+export const navAdmin: NavItem[] = [
+  { to: "/admin/users", label: "Users & devices", icon: UserCog },
+  { to: "/admin/access", label: "Access", icon: KeyRound },
+  { to: "/admin/review", label: "Review queue", icon: GitPullRequest },
+  { to: "/admin/reference", label: "Reference data", icon: BookMarked },
 ];
 
 export const adminIcon = Shield;

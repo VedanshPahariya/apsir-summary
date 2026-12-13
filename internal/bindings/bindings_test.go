@@ -1,13 +1,16 @@
 package bindings
 
 import (
+	"time"
+
 	"context"
 	"encoding/json"
+	"github.com/google/uuid"
 	"go/ast"
 	"go/parser"
 	"go/token"
-	"io/fs"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -18,6 +21,8 @@ import (
 	"github.com/upca/cricketsummary/internal/app"
 	"github.com/upca/cricketsummary/internal/apperr"
 	"github.com/upca/cricketsummary/internal/core"
+	"github.com/upca/cricketsummary/internal/devseed"
+	"github.com/upca/cricketsummary/internal/devseed/sample"
 	"github.com/upca/cricketsummary/internal/export"
 	"github.com/upca/cricketsummary/internal/logging"
 	"github.com/upca/cricketsummary/internal/platform"
@@ -59,11 +64,18 @@ func scanType(t reflect.Type, path string, seen map[reflect.Type]bool, bad *[]st
 	}
 }
 
+// shownOnPurpose are reviewed names that are not secrets leaking by
+// accident: flags and grant metadata, plus the two values BE hands out to be
+// shown exactly once (the 2FA setup URI for the QR code, and a temporary
+// password the Super Admin reads out). Neither is ever stored by the app.
+var shownOnPurpose = map[string]bool{"must_change_password": true, "granted_by": true, "granted_at": true,
+	"otpauth_uri": true, "temporary_password": true}
+
 // secretField flags names that would carry a secret out of Go. Bare "code"
 // is not on the list: reference codes and finding codes are not secrets.
 func secretField(name string) bool {
 	n := strings.ToLower(name)
-	if n == "code" {
+	if n == "code" || shownOnPurpose[n] {
 		return false
 	}
 	for _, s := range []string{"token", "password", "secret", "private_key", "grant", "otp", "recovery_code", "authorization"} {
@@ -150,14 +162,7 @@ func TestD10T2S2_ServicesEndToEnd(t *testing.T) {
 	if _, err := ms.List(ctx, query.ListQuery{}); apperr.From(err).Code != apperr.NotReady {
 		t.Fatalf("before sign-in: %v", err)
 	}
-	dev := &DevService{b}
-	if _, err := dev.StartProfile(ctx, "Tester", false); err != nil {
-		t.Fatal(err)
-	}
-	r, err := dev.SeedFakeData(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := openSample(t, k, ctx)
 	sc, err := ms.Get(ctx, r.MatchID)
 	if err != nil || len(sc.Findings) != 0 || len(sc.Innings) != 2 {
 		t.Fatalf("scorecard: %v %+v", err, sc)
@@ -181,7 +186,7 @@ func TestD10T2S2_ServicesEndToEnd(t *testing.T) {
 		t.Fatalf("internal text leaked: %s", err.Error())
 	}
 	st, err := (&SyncService{b}).Status(ctx)
-	if err != nil || st.PendingCount == 0 || st.State != "offline" {
+	if err != nil || st.PendingCount == 0 || st.State != "pending" {
 		t.Fatalf("sync status %+v %v", st, err)
 	}
 	if m, err := (&SettingsService{b}).BackupNow(ctx); err != nil || m.VerifyResult != "ok" {
@@ -200,13 +205,7 @@ func TestExportServiceWritesAndCancels(t *testing.T) {
 	ctx := context.Background()
 	k := kernel(t)
 	b := base{k: k}
-	if _, err := (&DevService{b}).StartProfile(ctx, "T", false); err != nil {
-		t.Fatal(err)
-	}
-	r, err := (&DevService{b}).SeedFakeData(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	r := openSample(t, k, ctx)
 	dir := t.TempDir()
 	old := saveDialog
 	defer func() { saveDialog = old }()
@@ -233,4 +232,23 @@ func TestExportServiceWritesAndCancels(t *testing.T) {
 	if p, _ := (&SettingsService{b}).UIPrefs(ctx); p.Theme != "dark" {
 		t.Fatalf("theme %+v", p)
 	}
+}
+
+// openSample opens a seeded user database with the sample match, as if
+// sign-in succeeded (tests only).
+func openSample(t *testing.T, k *app.Kernel, ctx context.Context) sample.Result {
+	t.Helper()
+	id := uuid.Must(uuid.NewV7()).String()
+	if err := k.OpenUser(ctx, id, core.Session{UserID: id, Roles: []string{"user"}}); err != nil {
+		t.Fatal(err)
+	}
+	u, _ := k.User()
+	if err := devseed.Seed(ctx, u.DB, devseed.Options{UserID: id, UserName: "Tester"}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := sample.Enter(ctx, u.Env, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
 }
