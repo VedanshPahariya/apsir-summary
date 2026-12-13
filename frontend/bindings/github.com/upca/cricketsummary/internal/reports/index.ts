@@ -10,5 +10,6 @@ export type {
     MonthCount,
     Overview,
     QualityIssue,
-    Result
+    Result,
+    StandingRow
 } from "./models.js";

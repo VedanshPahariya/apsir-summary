@@ -100,6 +100,20 @@ func (s *ReportService) BowlingLeaderboard(ctx context.Context, f reports.Filter
 	return v, fail(err)
 }
 
+// TeamStandings ranks teams over counting matches: played, won, lost, no
+// decision, runs and overs for and against, run rate, net run rate, run
+// quotient and over rate (sort: won, net_run_rate, run_quotient, run_rate,
+// over_rate, played).
+// Example: ReportService.TeamStandings({}, "won") → [{team: "…", won: 2, net_run_rate: {display: "0.58"}}]
+func (s *ReportService) TeamStandings(ctx context.Context, f reports.Filters, sort string) ([]reports.StandingRow, error) {
+	r, err := s.r()
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.Standings(ctx, f, sort)
+	return v, fail(err)
+}
+
 // PlayersBy counts players by district, zone, batting_style, bowling_type
 // or player_type, optionally within one team's roster.
 // Example: ReportService.PlayersBy("district", "") → [{label: "Kanpur Nagar", count: 40}]
@@ -203,8 +217,8 @@ func pdfMeta(s base, u *app.UserSession) pdf.Meta {
 
 // Export builds a dataset with every filtered row and saves it as "pdf" or
 // "xlsx". Datasets: matches, players, teams, masters (params.kind), batting,
-// bowling, results, matches_by_tournament, matches_by_zone_category,
-// players_by (params.dimension), data_quality.
+// bowling, standings, results, matches_by_tournament,
+// matches_by_zone_category, players_by (params.dimension), data_quality.
 // Example: ExportService.Export({dataset: "batting", params: {sort: "runs"}}, "xlsx") → {path: "C:\\…\\UPCA_Batting_leaderboard.xlsx"}
 func (s *ExportService) Export(ctx context.Context, req export.Request, format string) (ExportResult, error) {
 	u, err := s.user()
@@ -328,4 +342,3 @@ func (s *SettingsService) SetUIPrefs(_ context.Context, p UIPrefs) error {
 	}
 	return fail(s.k.Settings.Update(func(g *platform.GlobalSettings) { g.Theme = p.Theme }))
 }
-

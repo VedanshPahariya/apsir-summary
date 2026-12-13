@@ -1,5 +1,5 @@
 import {
-  BarChart3,
+  Medal,
   BookMarked,
   GitPullRequest,
   KeyRound,
@@ -25,7 +25,7 @@ export interface NavItem {
 export const navMain: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/matches", label: "Match Summary", icon: CalendarRange },
-  { to: "/reports", label: "Reports", icon: BarChart3 },
+  { to: "/leaderboard", label: "Leaderboard", icon: Medal },
 ];
 
 export const navRecords: NavItem[] = [

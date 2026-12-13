@@ -145,3 +145,34 @@ export interface Result {
     "player_of_match": string | null;
     "result_text": string | null;
 }
+
+/**
+ * StandingRow is one side in the team standings.
+ */
+export interface StandingRow {
+    "team_id": string;
+    "team": string;
+    "played": number;
+    "won": number;
+    "lost": number;
+
+    /**
+     * tied, no result or abandoned
+     */
+    "no_decision": number;
+    "runs_for": number;
+
+    /**
+     * OversFor and OversAgainst are the overs counted for net run rate
+     * (team.balls_for_nrr: the full quota when a side was all out).
+     */
+    "overs_for": overs$0.Value;
+    "runs_against": number;
+    "overs_against": overs$0.Value;
+    "wickets_lost": number;
+    "wickets_taken": number;
+    "run_rate": formulas$0.Computed;
+    "net_run_rate": formulas$0.Computed;
+    "run_quotient": formulas$0.Computed;
+    "over_rate": formulas$0.Computed;
+}

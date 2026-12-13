@@ -89,3 +89,14 @@ export function PlayersBy(dimension: string, teamID: string): $CancellablePromis
 export function Results(f: reports$0.Filters, limit: number): $CancellablePromise<reports$0.Result[] | null> {
     return $Call.ByID(313336293, f, limit);
 }
+
+/**
+ * TeamStandings ranks teams over counting matches: played, won, lost, no
+ * decision, runs and overs for and against, run rate, net run rate, run
+ * quotient and over rate (sort: won, net_run_rate, run_quotient, run_rate,
+ * over_rate, played).
+ * Example: ReportService.TeamStandings({}, "won") → [{team: "…", won: 2, net_run_rate: {display: "0.58"}}]
+ */
+export function TeamStandings(f: reports$0.Filters, sort: string): $CancellablePromise<reports$0.StandingRow[] | null> {
+    return $Call.ByID(3763978493, f, sort);
+}

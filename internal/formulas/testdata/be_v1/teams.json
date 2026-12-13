@@ -1,0 +1,27 @@
+{
+  "all_out": [
+    {"name": "ten wickets", "input": {"Wickets": 10}, "expect": true},
+    {"name": "closed all out with fewer players", "input": {"Wickets": 7, "ClosedAllOut": true}, "expect": true},
+    {"name": "nine down", "input": {"Wickets": 9}, "expect": false}
+  ],
+  "balls_for_nrr": [
+    {"name": "all out in 17.2 of 20 overs counts 20", "input": {"Wickets": 10, "Balls": 104, "QuotaOvers": 20}, "expect": 120},
+    {"name": "batted out the overs", "input": {"Wickets": 7, "Balls": 120, "QuotaOvers": 20}, "expect": 120},
+    {"name": "won the chase in 16.1", "input": {"Wickets": 4, "Balls": 97, "QuotaOvers": 20}, "expect": 97},
+    {"name": "all out, unlimited overs", "input": {"Wickets": 10, "Balls": 250}, "expect": 250}
+  ],
+  "teams": [
+    {"name": "won 168/7 v 162/9, 120 balls bowled in 89 min",
+     "input": {"RunsFor": 168, "BallsFaced": 120, "BallsForNRR": 120, "WicketsLost": 7, "RunsAgainst": 162, "BallsAgainstNRR": 120, "WicketsTaken": 9, "BallsBowledTimed": 120, "MinutesBowled": 89},
+     "expect": {"team.run_rate": "8.40", "team.net_run_rate": "0.30", "team.run_quotient": "1.33", "team.over_rate": "13.48"}},
+    {"name": "lost 162/9 v 168/7, 120 balls bowled in 86 min",
+     "input": {"RunsFor": 162, "BallsFaced": 120, "BallsForNRR": 120, "WicketsLost": 9, "RunsAgainst": 168, "BallsAgainstNRR": 120, "WicketsTaken": 7, "BallsBowledTimed": 120, "MinutesBowled": 86},
+     "expect": {"team.run_rate": "8.10", "team.net_run_rate": "-0.30", "team.run_quotient": "0.75", "team.over_rate": "13.95"}},
+    {"name": "all out for 140 in 17.2 (counted as 20) v 141/4 in 18, no times",
+     "input": {"RunsFor": 140, "BallsFaced": 104, "BallsForNRR": 120, "WicketsLost": 10, "RunsAgainst": 141, "BallsAgainstNRR": 108, "WicketsTaken": 4},
+     "expect": {"team.run_rate": "8.08", "team.net_run_rate": "-0.83", "team.run_quotient": "0.40", "team.over_rate": "null"}},
+    {"name": "nothing played",
+     "input": {},
+     "expect": {"team.run_rate": "null", "team.net_run_rate": "null", "team.run_quotient": "null", "team.over_rate": "null"}}
+  ]
+}

@@ -18,6 +18,7 @@ var BEv1 = register(&Set{
 		HundredThreshold:         100,
 		DurationToleranceMinutes: 5,
 		BallsPerOver:             6,
+		AllOutWickets:            10,
 	},
 
 	RunsByBat: func(_ *Set, in InningsInput) int {
@@ -131,6 +132,36 @@ var BEv1 = register(&Set{
 			return a.Wickets > b.Wickets
 		}
 		return a.Runs < b.Runs
+	},
+
+	// Team formulas from the owner's formula sheet (2026-12-14). The owner
+	// chose the ICC rule for net run rate: a side bowled out counts its full
+	// quota of overs.
+	TeamAllOut: func(s *Set, in TeamInnings) bool {
+		return in.ClosedAllOut || in.Wickets >= s.Params.AllOutWickets
+	},
+	TeamBallsForNRR: func(s *Set, in TeamInnings) int {
+		if !s.TeamAllOut(s, in) || in.QuotaOvers == nil {
+			return in.Balls
+		}
+		if quota := *in.QuotaOvers * s.Params.BallsPerOver; quota > in.Balls {
+			return quota
+		}
+		return in.Balls
+	},
+	TeamRunRate: func(s *Set, a TeamAgg) Ratio {
+		return Div(a.RunsFor*s.Params.BallsPerOver, a.BallsFaced)
+	},
+	TeamNetRunRate: func(s *Set, a TeamAgg) Ratio {
+		bpo := s.Params.BallsPerOver
+		return Sub(Div(a.RunsFor*bpo, a.BallsForNRR), Div(a.RunsAgainst*bpo, a.BallsAgainstNRR))
+	},
+	TeamRunQuotient: func(_ *Set, a TeamAgg) Ratio {
+		return DivRat(Div(a.RunsFor, a.WicketsLost), Div(a.RunsAgainst, a.WicketsTaken))
+	},
+	TeamOverRate: func(s *Set, a TeamAgg) Ratio {
+		// (balls ÷ bpo) ÷ minutes × 60
+		return Div(a.BallsBowledTimed*60, a.MinutesBowled*s.Params.BallsPerOver)
 	},
 
 	MatchCounts: func(_ *Set, status string) bool {

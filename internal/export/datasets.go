@@ -34,14 +34,14 @@ type builder func(ctx context.Context, s Source, p map[string]string) (Table, er
 // Datasets lists every exportable dataset id with its title.
 var Datasets = map[string]string{
 	"matches": "Matches", "players": "Players", "teams": "Teams", "masters": "Masters",
-	"batting": "Batting leaderboard", "bowling": "Bowling leaderboard", "results": "Match results",
+	"batting": "Batting leaderboard", "bowling": "Bowling leaderboard", "standings": "Team standings", "results": "Match results",
 	"matches_by_tournament": "Matches by tournament", "matches_by_zone_category": "Matches by zone and category",
 	"players_by": "Players breakdown", "data_quality": "Data quality",
 }
 
 var builders = map[string]builder{
 	"matches": matches, "players": players, "teams": teams, "masters": masters,
-	"batting": batting, "bowling": bowling, "results": results,
+	"batting": batting, "bowling": bowling, "standings": standings, "results": results,
 	"matches_by_tournament": byTournament, "matches_by_zone_category": byZoneCategory,
 	"players_by": playersBy, "data_quality": dataQuality,
 }
@@ -66,7 +66,11 @@ func Build(ctx context.Context, s Source, req Request, now time.Time) (Table, er
 	}
 	set := formulas.Active()
 	if set.Status == formulas.Provisional {
-		t.Footnote = "Calculations: formula set " + string(set.ID) + " (provisional)"
+		note := "Calculations: formula set " + string(set.ID) + " (provisional)"
+		if t.Footnote != "" {
+			note = t.Footnote + " " + note
+		}
+		t.Footnote = note
 	}
 	return t, nil
 }
@@ -284,6 +288,26 @@ func bowling(ctx context.Context, s Source, p map[string]string) (Table, error) 
 		t.Rows = append(t.Rows, []string{n(i + 1), r.Player, r.Team, n(r.Matches), r.Overs.Overs, n(r.Maidens), n(r.Runs), n(r.Wickets), r.Best,
 			r.Average.Display, r.Economy.Display, r.StrikeRate.Display})
 	}
+	return t, nil
+}
+
+func standings(ctx context.Context, s Source, p map[string]string) (Table, error) {
+	rows, err := s.R.Standings(ctx, filters(p), p["sort"])
+	if err != nil {
+		return Table{}, err
+	}
+	n := func(i int) string { return strconv.Itoa(i) }
+	t := Table{Title: "Team standings", Columns: []Column{{Label: "#", Weight: .4, Numeric: true}, {Label: "Team", Weight: 2},
+		{Label: "P", Weight: .45, Numeric: true}, {Label: "W", Weight: .45, Numeric: true}, {Label: "L", Weight: .45, Numeric: true},
+		{Label: "ND", Weight: .5, Numeric: true}, {Label: "For", Weight: 1, Align: Right}, {Label: "Against", Weight: 1, Align: Right},
+		{Label: "RR", Weight: .65, Numeric: true}, {Label: "NRR", Weight: .7, Numeric: true}, {Label: "RQ", Weight: .65, Numeric: true},
+		{Label: "Over rate", Weight: .8, Numeric: true}}}
+	for i, r := range rows {
+		t.Rows = append(t.Rows, []string{n(i + 1), r.Team, n(r.Played), n(r.Won), n(r.Lost), n(r.NoDecision),
+			n(r.RunsFor) + "/" + n(r.WicketsLost) + " (" + r.OversFor.Overs + ")", n(r.RunsAgainst) + "/" + n(r.WicketsTaken) + " (" + r.OversAgainst.Overs + ")",
+			r.RunRate.Display, r.NetRunRate.Display, r.RunQuotient.Display, r.OverRate.Display})
+	}
+	t.Footnote = "ND = tied, no result or abandoned. Net run rate counts a side that was all out as facing its full overs."
 	return t, nil
 }
 

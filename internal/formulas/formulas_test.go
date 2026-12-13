@@ -104,6 +104,24 @@ type playersVectors struct {
 	} `json:"match_counts"`
 }
 
+type teamVectors struct {
+	AllOut []struct {
+		Name   string      `json:"name"`
+		Input  TeamInnings `json:"input"`
+		Expect bool        `json:"expect"`
+	} `json:"all_out"`
+	BallsForNRR []struct {
+		Name   string      `json:"name"`
+		Input  TeamInnings `json:"input"`
+		Expect int         `json:"expect"`
+	} `json:"balls_for_nrr"`
+	Teams []struct {
+		Name   string            `json:"name"`
+		Input  TeamAgg           `json:"input"`
+		Expect map[string]string `json:"expect"`
+	} `json:"teams"`
+}
+
 func ratioStr(s *Set, r Ratio) string {
 	if r.IsNull() {
 		return "null"
@@ -223,6 +241,34 @@ func TestFormulaGoldenVectors(t *testing.T) {
 				counts["stats.match_counts"]++
 				if got := s.MatchCounts(s, v.Status); got != v.Expect {
 					t.Errorf("match counts %s: got %v", v.Status, got)
+				}
+			}
+
+			var tv teamVectors
+			mustLoad(t, filepath.Join(dir, "teams.json"), &tv)
+			for _, v := range tv.AllOut {
+				counts["team.all_out"]++
+				if got := s.TeamAllOut(s, v.Input); got != v.Expect {
+					t.Errorf("all out %s: got %v", v.Name, got)
+				}
+			}
+			for _, v := range tv.BallsForNRR {
+				counts["team.balls_for_nrr"]++
+				if got := s.TeamBallsForNRR(s, v.Input); got != v.Expect {
+					t.Errorf("balls for NRR %s: got %d want %d", v.Name, got, v.Expect)
+				}
+			}
+			for _, v := range tv.Teams {
+				st := s.Team(v.Input)
+				got := map[string]string{
+					"team.run_rate": ratioStr(s, st.RunRate), "team.net_run_rate": ratioStr(s, st.NetRunRate),
+					"team.run_quotient": ratioStr(s, st.RunQuotient), "team.over_rate": ratioStr(s, st.OverRate),
+				}
+				for k, want := range v.Expect {
+					counts[k]++
+					if got[k] != want {
+						t.Errorf("team %s / %s: got %s want %s", v.Name, k, got[k], want)
+					}
 				}
 			}
 

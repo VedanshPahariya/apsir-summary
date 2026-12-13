@@ -198,8 +198,8 @@ export default function Dashboard() {
             <CardDescription>Runs in completed and finalized matches</CardDescription>
             <CardAction>
               <Button variant="ghost" size="sm" asChild>
-                <Link to={`/reports${qs(bi.values, { tab: "batting" })}`}>
-                  Batting report <ArrowRight />
+                <Link to={`/leaderboard${qs(bi.values, { tab: "batting" })}`}>
+                  Batting leaderboard <ArrowRight />
                 </Link>
               </Button>
             </CardAction>
@@ -244,8 +244,8 @@ export default function Dashboard() {
             <CardDescription>Wickets credited to bowlers, completed and finalized matches</CardDescription>
             <CardAction>
               <Button variant="ghost" size="sm" asChild>
-                <Link to={`/reports${qs(bi.values, { tab: "bowling" })}`}>
-                  Bowling report <ArrowRight />
+                <Link to={`/leaderboard${qs(bi.values, { tab: "bowling" })}`}>
+                  Bowling leaderboard <ArrowRight />
                 </Link>
               </Button>
             </CardAction>
@@ -319,7 +319,7 @@ export default function Dashboard() {
             <CardDescription>Recent matches that need attention</CardDescription>
             <CardAction>
               <Button variant="ghost" size="sm" asChild>
-                <Link to={`/reports${qs(bi.values, { tab: "quality" })}`}>
+                <Link to={`/leaderboard${qs(bi.values, { tab: "quality" })}`}>
                   All <ArrowRight />
                 </Link>
               </Button>
