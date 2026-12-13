@@ -5,6 +5,7 @@ export type {
     BattingRow,
     BowlingRow,
     Count,
+    FieldingRow,
     Filters,
     Grouping,
     MonthCount,

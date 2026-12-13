@@ -21,7 +21,7 @@ import * as $models from "./models.js";
 /**
  * Export builds a dataset with every filtered row and saves it as "pdf" or
  * "xlsx". Datasets: matches, players, teams, masters (params.kind), batting,
- * bowling, standings, results, matches_by_tournament,
+ * bowling, fielding, standings, results, matches_by_tournament,
  * matches_by_zone_category, players_by (params.dimension), data_quality.
  * Example: ExportService.Export({dataset: "batting", params: {sort: "runs"}}, "xlsx") → {path: "C:\\…\\UPCA_Batting_leaderboard.xlsx"}
  */

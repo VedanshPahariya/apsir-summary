@@ -42,6 +42,15 @@ export function DataQuality(f: reports$0.Filters, limit: number): $CancellablePr
 }
 
 /**
+ * FieldingLeaderboard ranks fielders by dismissals, catches, stumpings or
+ * run_outs (kinds come from dismissal flags). limit 0 = all.
+ * Example: ReportService.FieldingLeaderboard({}, "dismissals", 10) → [{player: "…", dismissals: 8, catches: 0, stumpings: 7, run_outs: 1}]
+ */
+export function FieldingLeaderboard(f: reports$0.Filters, sort: string, limit: number): $CancellablePromise<reports$0.FieldingRow[] | null> {
+    return $Call.ByID(57801952, f, sort, limit);
+}
+
+/**
  * MatchesByMonth groups matches per month by status.
  * Example: ReportService.MatchesByMonth({}) → [{month: "2026-12", total: 4, by_status: {completed: 3}}]
  */

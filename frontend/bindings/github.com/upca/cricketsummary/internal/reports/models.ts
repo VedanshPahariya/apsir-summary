@@ -57,6 +57,24 @@ export interface Count {
 }
 
 /**
+ * FieldingRow is one fielder on the leaderboard.
+ */
+export interface FieldingRow {
+    "player_id": string;
+    "player": string;
+    "team": string;
+
+    /**
+     * counting matches in which the player was in the squad
+     */
+    "matches": number;
+    "dismissals": number;
+    "catches": number;
+    "stumpings": number;
+    "run_outs": number;
+}
+
+/**
  * Filters narrow every report to a set of matches.
  */
 export interface Filters {

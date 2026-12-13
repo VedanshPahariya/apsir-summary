@@ -100,6 +100,18 @@ func (s *ReportService) BowlingLeaderboard(ctx context.Context, f reports.Filter
 	return v, fail(err)
 }
 
+// FieldingLeaderboard ranks fielders by dismissals, catches, stumpings or
+// run_outs (kinds come from dismissal flags). limit 0 = all.
+// Example: ReportService.FieldingLeaderboard({}, "dismissals", 10) → [{player: "…", dismissals: 8, catches: 0, stumpings: 7, run_outs: 1}]
+func (s *ReportService) FieldingLeaderboard(ctx context.Context, f reports.Filters, sort string, limit int) ([]reports.FieldingRow, error) {
+	r, err := s.r()
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.Fielding(ctx, f, sort, limit)
+	return v, fail(err)
+}
+
 // TeamStandings ranks teams over counting matches: played, won, lost, no
 // decision, runs and overs for and against, run rate, net run rate, run
 // quotient and over rate (sort: won, net_run_rate, run_quotient, run_rate,
@@ -217,7 +229,7 @@ func pdfMeta(s base, u *app.UserSession) pdf.Meta {
 
 // Export builds a dataset with every filtered row and saves it as "pdf" or
 // "xlsx". Datasets: matches, players, teams, masters (params.kind), batting,
-// bowling, standings, results, matches_by_tournament,
+// bowling, fielding, standings, results, matches_by_tournament,
 // matches_by_zone_category, players_by (params.dimension), data_quality.
 // Example: ExportService.Export({dataset: "batting", params: {sort: "runs"}}, "xlsx") → {path: "C:\\…\\UPCA_Batting_leaderboard.xlsx"}
 func (s *ExportService) Export(ctx context.Context, req export.Request, format string) (ExportResult, error) {

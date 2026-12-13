@@ -34,14 +34,14 @@ type builder func(ctx context.Context, s Source, p map[string]string) (Table, er
 // Datasets lists every exportable dataset id with its title.
 var Datasets = map[string]string{
 	"matches": "Matches", "players": "Players", "teams": "Teams", "masters": "Masters",
-	"batting": "Batting leaderboard", "bowling": "Bowling leaderboard", "standings": "Team standings", "results": "Match results",
+	"batting": "Batting leaderboard", "bowling": "Bowling leaderboard", "fielding": "Fielding leaderboard", "standings": "Team standings", "results": "Match results",
 	"matches_by_tournament": "Matches by tournament", "matches_by_zone_category": "Matches by zone and category",
 	"players_by": "Players breakdown", "data_quality": "Data quality",
 }
 
 var builders = map[string]builder{
 	"matches": matches, "players": players, "teams": teams, "masters": masters,
-	"batting": batting, "bowling": bowling, "standings": standings, "results": results,
+	"batting": batting, "bowling": bowling, "fielding": fielding, "standings": standings, "results": results,
 	"matches_by_tournament": byTournament, "matches_by_zone_category": byZoneCategory,
 	"players_by": playersBy, "data_quality": dataQuality,
 }
@@ -288,6 +288,22 @@ func bowling(ctx context.Context, s Source, p map[string]string) (Table, error) 
 		t.Rows = append(t.Rows, []string{n(i + 1), r.Player, r.Team, n(r.Matches), r.Overs.Overs, n(r.Maidens), n(r.Runs), n(r.Wickets), r.Best,
 			r.Average.Display, r.Economy.Display, r.StrikeRate.Display})
 	}
+	return t, nil
+}
+
+func fielding(ctx context.Context, s Source, p map[string]string) (Table, error) {
+	rows, err := s.R.Fielding(ctx, filters(p), p["sort"], 0)
+	if err != nil {
+		return Table{}, err
+	}
+	n := func(i int) string { return strconv.Itoa(i) }
+	t := Table{Title: "Fielding leaderboard", Columns: []Column{{Label: "#", Weight: .4, Numeric: true}, {Label: "Fielder", Weight: 2}, {Label: "Team", Weight: 1.5},
+		{Label: "M", Weight: .5, Numeric: true}, {Label: "Dismissals", Weight: .9, Numeric: true}, {Label: "Catches", Weight: .8, Numeric: true},
+		{Label: "Stumpings", Weight: .9, Numeric: true}, {Label: "Run outs", Weight: .8, Numeric: true}}}
+	for i, r := range rows {
+		t.Rows = append(t.Rows, []string{n(i + 1), r.Player, r.Team, n(r.Matches), n(r.Dismissals), n(r.Catches), n(r.Stumpings), n(r.RunOuts)})
+	}
+	t.Footnote = "Substitutes entered by name are not ranked."
 	return t, nil
 }
 

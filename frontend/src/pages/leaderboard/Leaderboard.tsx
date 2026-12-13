@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
+import { LayoutList, Table2 } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
@@ -16,13 +17,16 @@ import { EmptyState, LoadingBlock, Page, PageHeader } from "@/components/common/
 import { SimpleSelect } from "@/components/common/select";
 import { MatchStatus } from "@/components/common/status";
 import { ReportService, type F, type R } from "@/lib/api";
+import type { AppError } from "@/lib/apperror";
 import { formatDate, formatMonth, statusLabel } from "@/lib/format";
 import { useApi } from "@/lib/query";
 import { findingLabel } from "@/pages/matches/ScorecardView";
+import { RankList, type RankItem, type RankStat } from "./RankList";
 
 const tabs = [
   { id: "batting", label: "Batting" },
   { id: "bowling", label: "Bowling" },
+  { id: "fielding", label: "Fielding" },
   { id: "teams", label: "Teams" },
   { id: "results", label: "Results" },
   { id: "matches", label: "Matches" },
@@ -145,195 +149,340 @@ function useTop<T>(rows: T[], grouped: boolean, n = 10) {
   return { shown, more };
 }
 
-function TableBar({ children, exportMenu }: { children?: ReactNode; exportMenu: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-end gap-3">
-      {children}
-      <div className="ml-auto">{exportMenu}</div>
-    </div>
-  );
+// ── Boards ─────────────────────────────────────────────────────────────
+
+type View = "cards" | "table";
+
+interface SortOption {
+  value: string;
+  label: string;
+}
+
+/** num reads a Computed value for the bar only (ordering comes from Go). */
+const num = (c: F.Computed) => (c.null || c.value === null ? null : Number(c.value));
+
+/** Board is one leaderboard (one group, or overall) as cards or a table. */
+function Board<T>({ rows, loading, error, view, grouped, toItem, lowerBetter, columns, empty }: {
+  rows: T[];
+  loading: boolean;
+  error: AppError | null;
+  view: View;
+  grouped: boolean;
+  toItem: (row: T, rank: number) => RankItem;
+  lowerBetter?: boolean;
+  columns: ColumnDef<T, unknown>[];
+  empty: ReactNode;
+}) {
+  const { shown, more } = useTop(rows, grouped && view === "table");
+  if (error) return <DataTable columns={columns} data={[]} error={error} />;
+  if (view === "table") {
+    return (
+      <div className="space-y-2">
+        <DataTable columns={columns} data={shown} loading={loading} dense empty={empty} />
+        {more}
+      </div>
+    );
+  }
+  return <RankList items={rows.map((r, i) => toItem(r, i + 1))} loading={loading} lowerBetter={lowerBetter} pageSize={grouped ? 6 : 20} empty={empty} />;
 }
 
 // ── Batting ────────────────────────────────────────────────────────────
 
-const battingSorts = [
-  { value: "runs", label: "Runs" }, { value: "average", label: "Average" }, { value: "strike_rate", label: "Strike rate" },
-  { value: "hundreds", label: "Hundreds" }, { value: "fifties", label: "Fifties" }, { value: "sixes", label: "Sixes" }, { value: "high_score", label: "High score" },
+const battingSorts: SortOption[] = [
+  { value: "runs", label: "Most runs" }, { value: "average", label: "Best average" }, { value: "strike_rate", label: "Best strike rate" },
+  { value: "high_score", label: "Highest score" }, { value: "hundreds", label: "Most hundreds" }, { value: "fifties", label: "Most fifties" },
+  { value: "sixes", label: "Most sixes" },
 ];
 
-function BattingTable({ f, sort, grouped }: { f: R.Filters; sort: string; grouped: boolean }) {
-  // Everyone who batted at least once is ranked; there is no qualifying minimum.
-  const q = useApi(["lb-bat", f, sort], () => ReportService.BattingLeaderboard(f, sort, 1, 0));
-  const cols = useMemo<ColumnDef<R.BattingRow, unknown>[]>(
-    () => [
-      { header: "#", id: "rank", enableSorting: false, meta: { align: "right", width: "48px" }, cell: ({ row }) => row.index + 1 },
-      { header: "Batter", accessorKey: "player", cell: ({ row }) => <span className="font-medium">{row.original.player}</span> },
-      { header: "Team", accessorKey: "team" },
-      { header: "M", accessorKey: "matches", meta: { align: "right" } },
-      { header: "Inns", accessorKey: "innings", meta: { align: "right" } },
-      { header: "NO", accessorKey: "not_outs", meta: { align: "right" } },
-      { header: "Runs", accessorKey: "runs", meta: { align: "right" }, cell: ({ row }) => <span className="font-semibold">{row.original.runs}</span> },
-      { header: "Balls", accessorKey: "balls", meta: { align: "right" } },
-      { header: "HS", accessorKey: "high_score", meta: { align: "right" } },
-      { header: "Avg", id: "avg", accessorFn: (r) => r.average.display, sortingFn: byComputed((r) => r.average), meta: { align: "right" } },
-      { header: "SR", id: "sr", accessorFn: (r) => r.strike_rate.display, sortingFn: byComputed((r) => r.strike_rate), meta: { align: "right" } },
-      { header: "50s", accessorKey: "fifties", meta: { align: "right" } },
-      { header: "100s", accessorKey: "hundreds", meta: { align: "right" } },
-      { header: "4s", accessorKey: "fours", meta: { align: "right" } },
-      { header: "6s", accessorKey: "sixes", meta: { align: "right" } },
-    ],
-    [],
-  );
-  const data = q.data ?? [];
-  const { shown, more } = useTop(data, grouped);
-  return (
-    <div className="space-y-2">
-      {!grouped && data.length > 0 && (
-        <Card className="gap-2 py-4">
-          <CardHeader className="px-4">
-            <CardTitle className="text-sm">Top 10 run scorers</CardTitle>
-          </CardHeader>
-          <CardContent className="px-4">
-            <Bars horizontal label="Runs" color="var(--chart-1)" rows={[...data].sort((a, b) => b.runs - a.runs).slice(0, 10).map((r) => ({ name: r.player, value: r.runs }))} />
-          </CardContent>
-        </Card>
-      )}
-      <DataTable columns={cols} data={shown} loading={q.isLoading} error={q.error} dense empty={<EmptyState title="No batting in completed matches" hint="Only completed and finalized matches count for statistics." />} />
-      {more}
-    </div>
-  );
+function battingItem(sort: string) {
+  return (r: R.BattingRow, rank: number): RankItem => {
+    const stats: RankStat[] = [
+      { label: "Inn", value: r.innings },
+      { label: "Runs", value: r.runs },
+      { label: "Avg", value: r.average.display },
+      { label: "SR", value: r.strike_rate.display },
+    ];
+    const primary = {
+      runs: { value: String(r.runs), label: "runs", score: r.runs },
+      average: { value: r.average.display, label: "average", score: num(r.average) },
+      strike_rate: { value: r.strike_rate.display, label: "strike rate", score: num(r.strike_rate) },
+      high_score: { value: r.high_score, label: "highest score", score: parseInt(r.high_score, 10) || 0 },
+      hundreds: { value: String(r.hundreds), label: r.hundreds === 1 ? "hundred" : "hundreds", score: r.hundreds },
+      fifties: { value: String(r.fifties), label: r.fifties === 1 ? "fifty" : "fifties", score: r.fifties },
+      sixes: { value: String(r.sixes), label: "sixes", score: r.sixes },
+    }[sort] ?? { value: String(r.runs), label: "runs", score: r.runs };
+    // The ranked figure is shown large, so drop it from the small row.
+    const label = { runs: "Runs", average: "Avg", strike_rate: "SR" }[sort];
+    return {
+      id: r.player_id, name: r.player, subtitle: r.team || "No team", colorSeed: r.team || r.player,
+      primary, score: primary.score, stats: stats.filter((s) => s.label !== label),
+      cap: rank === 1 && sort === "runs" ? { color: "orange", title: "Orange cap: most runs" } : undefined,
+    };
+  };
 }
 
-function Batting({ f, by, sp, setOpt }: TabProps) {
-  const sort = sp.get("sort") || "runs";
+function battingColumns(): ColumnDef<R.BattingRow, unknown>[] {
+  return [
+    { header: "#", id: "rank", enableSorting: false, meta: { align: "right", width: "48px" }, cell: ({ row }) => row.index + 1 },
+    { header: "Batter", accessorKey: "player", cell: ({ row }) => <span className="font-medium">{row.original.player}</span> },
+    { header: "Team", accessorKey: "team" },
+    { header: "M", accessorKey: "matches", meta: { align: "right" } },
+    { header: "Inns", accessorKey: "innings", meta: { align: "right" } },
+    { header: "NO", accessorKey: "not_outs", meta: { align: "right" } },
+    { header: "Runs", accessorKey: "runs", meta: { align: "right" }, cell: ({ row }) => <span className="font-semibold">{row.original.runs}</span> },
+    { header: "Balls", accessorKey: "balls", meta: { align: "right" } },
+    { header: "HS", accessorKey: "high_score", meta: { align: "right" } },
+    { header: "Avg", id: "avg", accessorFn: (r) => r.average.display, sortingFn: byComputed((r) => r.average), meta: { align: "right" } },
+    { header: "SR", id: "sr", accessorFn: (r) => r.strike_rate.display, sortingFn: byComputed((r) => r.strike_rate), meta: { align: "right" } },
+    { header: "50s", accessorKey: "fifties", meta: { align: "right" } },
+    { header: "100s", accessorKey: "hundreds", meta: { align: "right" } },
+    { header: "4s", accessorKey: "fours", meta: { align: "right" } },
+    { header: "6s", accessorKey: "sixes", meta: { align: "right" } },
+  ];
+}
+
+function BattingBoard({ f, sort, view, grouped }: BoardProps) {
+  // Everyone who batted at least once is ranked; there is no qualifying minimum.
+  const q = useApi(["lb-bat", f, sort], () => ReportService.BattingLeaderboard(f, sort, 1, 0));
+  const columns = useMemo(battingColumns, []);
   return (
-    <div className="space-y-4">
-      <TableBar exportMenu={by === "overall" && <ExportMenu label="Download" dataset="batting" params={cleanParams({ ...f, sort, min_innings: 1 })} />}>
-        <RankBy options={battingSorts} value={sort} onChange={(v) => setOpt("sort", v)} />
-        <StatsNote>Strike rate counts the balls entered for each batter (legal balls and no-balls, not wides). Average is runs ÷ times out.</StatsNote>
-      </TableBar>
-      <Grouped f={f} by={by} download={(gf) => <ExportMenu label="Download" dataset="batting" params={cleanParams({ ...gf, sort, min_innings: 1 })} />} empty="No batting in completed matches" render={(gf, grouped) => <BattingTable f={gf} sort={sort} grouped={grouped} />} />
-    </div>
+    <Board rows={q.data ?? []} loading={q.isLoading} error={q.error} view={view} grouped={grouped} toItem={battingItem(sort)} columns={columns}
+      empty={<EmptyState title="No batting in completed matches" hint="Only completed and finalized matches count for statistics." />} />
   );
 }
 
 // ── Bowling ────────────────────────────────────────────────────────────
 
-const bowlingSorts = [
-  { value: "wickets", label: "Wickets" }, { value: "economy", label: "Economy (lowest)" }, { value: "average", label: "Average (lowest)" },
-  { value: "strike_rate", label: "Strike rate (lowest)" }, { value: "maidens", label: "Maidens" }, { value: "overs", label: "Overs" },
+const bowlingSorts: SortOption[] = [
+  { value: "wickets", label: "Most wickets" }, { value: "economy", label: "Best economy" }, { value: "average", label: "Best average" },
+  { value: "strike_rate", label: "Best strike rate" }, { value: "maidens", label: "Most maidens" }, { value: "overs", label: "Most overs" },
 ];
 
-function BowlingTable({ f, sort, grouped }: { f: R.Filters; sort: string; grouped: boolean }) {
+function bowlingItem(sort: string) {
+  return (r: R.BowlingRow, rank: number): RankItem => {
+    const stats: RankStat[] = [
+      { label: "M", value: r.matches },
+      { label: "W", value: r.wickets },
+      { label: "Econ", value: r.economy.display },
+      { label: "Avg", value: r.average.display },
+      { label: "Best", value: r.best },
+    ];
+    const primary = {
+      wickets: { value: String(r.wickets), label: r.wickets === 1 ? "wicket" : "wickets", score: r.wickets },
+      economy: { value: r.economy.display, label: "economy", score: num(r.economy) },
+      average: { value: r.average.display, label: "average", score: num(r.average) },
+      strike_rate: { value: r.strike_rate.display, label: "balls per wicket", score: num(r.strike_rate) },
+      maidens: { value: String(r.maidens), label: r.maidens === 1 ? "maiden" : "maidens", score: r.maidens },
+      overs: { value: r.overs.overs, label: "overs", score: r.overs.legal_balls },
+    }[sort] ?? { value: String(r.wickets), label: "wickets", score: r.wickets };
+    const label = { wickets: "W", economy: "Econ", average: "Avg" }[sort];
+    return {
+      id: r.player_id, name: r.player, subtitle: r.team || "No team", colorSeed: r.team || r.player,
+      primary, score: primary.score, stats: stats.filter((s) => s.label !== label),
+      cap: rank === 1 && sort === "wickets" ? { color: "purple", title: "Purple cap: most wickets" } : undefined,
+    };
+  };
+}
+
+function bowlingColumns(): ColumnDef<R.BowlingRow, unknown>[] {
+  return [
+    { header: "#", id: "rank", enableSorting: false, meta: { align: "right", width: "48px" }, cell: ({ row }) => row.index + 1 },
+    { header: "Bowler", accessorKey: "player", cell: ({ row }) => <span className="font-medium">{row.original.player}</span> },
+    { header: "Team", accessorKey: "team" },
+    { header: "M", accessorKey: "matches", meta: { align: "right" } },
+    { header: "Overs", id: "overs", accessorFn: (r) => r.overs.legal_balls, cell: ({ row }) => row.original.overs.overs, meta: { align: "right" } },
+    { header: "Mdns", accessorKey: "maidens", meta: { align: "right" } },
+    { header: "Runs", accessorKey: "runs", meta: { align: "right" } },
+    { header: "Wkts", accessorKey: "wickets", meta: { align: "right" }, cell: ({ row }) => <span className="font-semibold">{row.original.wickets}</span> },
+    { header: "Best", accessorKey: "best", meta: { align: "right" } },
+    { header: "Avg", id: "avg", accessorFn: (r) => r.average.display, sortingFn: byComputed((r) => r.average), meta: { align: "right" } },
+    { header: "Econ", id: "econ", accessorFn: (r) => r.economy.display, sortingFn: byComputed((r) => r.economy), meta: { align: "right" } },
+    { header: "SR", id: "sr", accessorFn: (r) => r.strike_rate.display, sortingFn: byComputed((r) => r.strike_rate), meta: { align: "right" } },
+  ];
+}
+
+function BowlingBoard({ f, sort, view, grouped }: BoardProps) {
   const q = useApi(["lb-bowl", f, sort], () => ReportService.BowlingLeaderboard(f, sort, 0, 0));
-  const cols = useMemo<ColumnDef<R.BowlingRow, unknown>[]>(
-    () => [
-      { header: "#", id: "rank", enableSorting: false, meta: { align: "right", width: "48px" }, cell: ({ row }) => row.index + 1 },
-      { header: "Bowler", accessorKey: "player", cell: ({ row }) => <span className="font-medium">{row.original.player}</span> },
-      { header: "Team", accessorKey: "team" },
-      { header: "M", accessorKey: "matches", meta: { align: "right" } },
-      { header: "Overs", id: "overs", accessorFn: (r) => r.overs.legal_balls, cell: ({ row }) => row.original.overs.overs, meta: { align: "right" } },
-      { header: "Mdns", accessorKey: "maidens", meta: { align: "right" } },
-      { header: "Runs", accessorKey: "runs", meta: { align: "right" } },
-      { header: "Wkts", accessorKey: "wickets", meta: { align: "right" }, cell: ({ row }) => <span className="font-semibold">{row.original.wickets}</span> },
-      { header: "Best", accessorKey: "best", meta: { align: "right" } },
-      { header: "Avg", id: "avg", accessorFn: (r) => r.average.display, sortingFn: byComputed((r) => r.average), meta: { align: "right" } },
-      { header: "Econ", id: "econ", accessorFn: (r) => r.economy.display, sortingFn: byComputed((r) => r.economy), meta: { align: "right" } },
-      { header: "SR", id: "sr", accessorFn: (r) => r.strike_rate.display, sortingFn: byComputed((r) => r.strike_rate), meta: { align: "right" } },
-    ],
-    [],
-  );
-  const data = q.data ?? [];
-  const { shown, more } = useTop(data, grouped);
+  const columns = useMemo(bowlingColumns, []);
   return (
-    <div className="space-y-2">
-      {!grouped && data.length > 0 && (
-        <Card className="gap-2 py-4">
-          <CardHeader className="px-4">
-            <CardTitle className="text-sm">Top 10 wicket-takers</CardTitle>
-          </CardHeader>
-          <CardContent className="px-4">
-            <Bars horizontal label="Wickets" color="var(--chart-3)" rows={[...data].sort((a, b) => b.wickets - a.wickets).slice(0, 10).map((r) => ({ name: r.player, value: r.wickets }))} />
-          </CardContent>
-        </Card>
-      )}
-      <DataTable columns={cols} data={shown} loading={q.isLoading} error={q.error} dense empty={<EmptyState title="No bowling in completed matches" />} />
-      {more}
-    </div>
+    <Board rows={q.data ?? []} loading={q.isLoading} error={q.error} view={view} grouped={grouped} toItem={bowlingItem(sort)} columns={columns}
+      lowerBetter={sort === "economy" || sort === "average" || sort === "strike_rate"}
+      empty={<EmptyState title="No bowling in completed matches" hint="Only completed and finalized matches count for statistics." />} />
   );
 }
 
-function Bowling({ f, by, sp, setOpt }: TabProps) {
-  const sort = sp.get("sort") || "wickets";
+// ── Fielding ───────────────────────────────────────────────────────────
+
+const fieldingSorts: SortOption[] = [
+  { value: "dismissals", label: "Most dismissals" }, { value: "catches", label: "Most catches" },
+  { value: "stumpings", label: "Most stumpings" }, { value: "run_outs", label: "Most run outs" },
+];
+
+function fieldingItem(sort: string) {
+  return (r: R.FieldingRow): RankItem => {
+    const stats: RankStat[] = [
+      { label: "M", value: r.matches },
+      { label: "Dismissals", value: r.dismissals },
+      { label: "Catches", value: r.catches },
+      { label: "Stumpings", value: r.stumpings },
+      { label: "Run outs", value: r.run_outs },
+    ];
+    const key = { dismissals: "Dismissals", catches: "Catches", stumpings: "Stumpings", run_outs: "Run outs" }[sort] ?? "Dismissals";
+    const value = { dismissals: r.dismissals, catches: r.catches, stumpings: r.stumpings, run_outs: r.run_outs }[sort] ?? r.dismissals;
+    return {
+      id: r.player_id, name: r.player, subtitle: r.team || "No team", colorSeed: r.team || r.player,
+      primary: { value: String(value), label: key.toLowerCase(), score: value } as RankItem["primary"], score: value,
+      stats: stats.filter((s) => s.label !== key),
+    };
+  };
+}
+
+function fieldingColumns(): ColumnDef<R.FieldingRow, unknown>[] {
+  return [
+    { header: "#", id: "rank", enableSorting: false, meta: { align: "right", width: "48px" }, cell: ({ row }) => row.index + 1 },
+    { header: "Fielder", accessorKey: "player", cell: ({ row }) => <span className="font-medium">{row.original.player}</span> },
+    { header: "Team", accessorKey: "team" },
+    { header: "M", accessorKey: "matches", meta: { align: "right" } },
+    { header: "Dismissals", accessorKey: "dismissals", meta: { align: "right" }, cell: ({ row }) => <span className="font-semibold">{row.original.dismissals}</span> },
+    { header: "Catches", accessorKey: "catches", meta: { align: "right" } },
+    { header: "Stumpings", accessorKey: "stumpings", meta: { align: "right" } },
+    { header: "Run outs", accessorKey: "run_outs", meta: { align: "right" } },
+  ];
+}
+
+function FieldingBoard({ f, sort, view, grouped }: BoardProps) {
+  const q = useApi(["lb-field", f, sort], () => ReportService.FieldingLeaderboard(f, sort, 0));
+  const columns = useMemo(fieldingColumns, []);
   return (
-    <div className="space-y-4">
-      <TableBar exportMenu={by === "overall" && <ExportMenu label="Download" dataset="bowling" params={cleanParams({ ...f, sort, min_balls: 0 })} />}>
-        <RankBy options={bowlingSorts} value={sort} onChange={(v) => setOpt("sort", v)} />
-        <StatsNote>Balls bowled leave out wides and no-balls. Strike rate is balls ÷ wickets; economy is runs ÷ overs.</StatsNote>
-      </TableBar>
-      <Grouped f={f} by={by} download={(gf) => <ExportMenu label="Download" dataset="bowling" params={cleanParams({ ...gf, sort, min_balls: 0 })} />} empty="No bowling in completed matches" render={(gf, grouped) => <BowlingTable f={gf} sort={sort} grouped={grouped} />} />
-    </div>
+    <Board rows={q.data ?? []} loading={q.isLoading} error={q.error} view={view} grouped={grouped} toItem={fieldingItem(sort)} columns={columns}
+      empty={<EmptyState title="No fielding dismissals in completed matches" hint="Catches, stumpings and run outs count when a fielder from the squad is named." />} />
   );
 }
 
-// ── Team standings ─────────────────────────────────────────────────────
+// ── Teams ──────────────────────────────────────────────────────────────
 
-const teamSorts = [
-  { value: "won", label: "Wins" }, { value: "net_run_rate", label: "Net run rate" }, { value: "run_quotient", label: "Run quotient" },
-  { value: "run_rate", label: "Runs per over" }, { value: "over_rate", label: "Over rate" },
+const teamSorts: SortOption[] = [
+  { value: "won", label: "Most wins" }, { value: "net_run_rate", label: "Best net run rate" }, { value: "run_quotient", label: "Best run quotient" },
+  { value: "run_rate", label: "Most runs per over" }, { value: "over_rate", label: "Fastest over rate" },
 ];
 
 /** signed shows a positive net run rate with a plus sign, as tables do. */
 const signed = (c: F.Computed) => (c.null ? c.display : c.value && !c.value.startsWith("-") && c.value !== "0.00" ? `+${c.display}` : c.display);
+const nrrTone = (c: F.Computed): "up" | "down" | undefined => (c.null || c.value === "0.00" ? undefined : c.value?.startsWith("-") ? "down" : "up");
 
-function TeamsTable({ f, sort, grouped }: { f: R.Filters; sort: string; grouped: boolean }) {
-  const q = useApi(["lb-teams", f, sort], () => ReportService.TeamStandings(f, sort));
-  const cols = useMemo<ColumnDef<R.StandingRow, unknown>[]>(
-    () => [
-      { header: "#", id: "rank", enableSorting: false, meta: { align: "right", width: "48px" }, cell: ({ row }) => row.index + 1 },
-      { header: "Team", accessorKey: "team", cell: ({ row }) => <span className="font-medium">{row.original.team}</span> },
-      { header: "P", accessorKey: "played", meta: { align: "right" } },
-      { header: "W", accessorKey: "won", meta: { align: "right" }, cell: ({ row }) => <span className="font-semibold">{row.original.won}</span> },
-      { header: "L", accessorKey: "lost", meta: { align: "right" } },
-      { header: "ND", accessorKey: "no_decision", meta: { align: "right" } },
-      { header: "For", id: "for", accessorFn: (r) => r.runs_for, cell: ({ row }) => `${row.original.runs_for}/${row.original.wickets_lost} (${row.original.overs_for.overs})`, meta: { align: "right" } },
-      { header: "Against", id: "against", accessorFn: (r) => r.runs_against, cell: ({ row }) => `${row.original.runs_against}/${row.original.wickets_taken} (${row.original.overs_against.overs})`, meta: { align: "right" } },
-      { header: "Runs/over", id: "rr", accessorFn: (r) => r.run_rate.display, sortingFn: byComputed((r) => r.run_rate), meta: { align: "right" } },
-      {
-        header: "NRR", id: "nrr", accessorFn: (r) => r.net_run_rate.display, sortingFn: byComputed((r) => r.net_run_rate), meta: { align: "right" },
-        cell: ({ row }) => {
-          const c = row.original.net_run_rate;
-          const neg = c.value?.startsWith("-");
-          return <span className={neg ? "font-semibold text-destructive" : "font-semibold text-success"}>{signed(c)}</span>;
-        },
+function teamItem(sort: string) {
+  return (r: R.StandingRow): RankItem => {
+    const stats: RankStat[] = [
+      { label: "P", value: r.played },
+      { label: "W", value: r.won },
+      { label: "L", value: r.lost },
+      ...(r.no_decision ? [{ label: "ND", value: r.no_decision }] : []),
+      { label: "NRR", value: signed(r.net_run_rate), tone: nrrTone(r.net_run_rate) },
+      { label: "RQ", value: r.run_quotient.display },
+    ];
+    const primary = {
+      won: { value: String(r.won), label: r.won === 1 ? "win" : "wins", score: r.won },
+      net_run_rate: { value: signed(r.net_run_rate), label: "net run rate", score: num(r.net_run_rate), tone: nrrTone(r.net_run_rate) },
+      run_quotient: { value: r.run_quotient.display, label: "run quotient", score: num(r.run_quotient) },
+      run_rate: { value: r.run_rate.display, label: "runs per over", score: num(r.run_rate) },
+      over_rate: { value: r.over_rate.display, label: "overs per hour", score: num(r.over_rate) },
+    }[sort] ?? { value: String(r.won), label: "wins", score: r.won };
+    const label = { won: "W", net_run_rate: "NRR", run_quotient: "RQ" }[sort];
+    // NRR can be negative, so its bar would mislead; it shows as a signed figure only.
+    return {
+      id: r.team_id, name: r.team, subtitle: `Scored ${r.runs_for}/${r.wickets_lost} in ${r.overs_for.overs} ov, conceded ${r.runs_against}/${r.wickets_taken} in ${r.overs_against.overs} ov`,
+      colorSeed: r.team, primary, score: sort === "net_run_rate" ? null : primary.score, stats: stats.filter((s) => s.label !== label),
+    };
+  };
+}
+
+function teamColumns(): ColumnDef<R.StandingRow, unknown>[] {
+  return [
+    { header: "#", id: "rank", enableSorting: false, meta: { align: "right", width: "48px" }, cell: ({ row }) => row.index + 1 },
+    { header: "Team", accessorKey: "team", cell: ({ row }) => <span className="font-medium">{row.original.team}</span> },
+    { header: "P", accessorKey: "played", meta: { align: "right" } },
+    { header: "W", accessorKey: "won", meta: { align: "right" }, cell: ({ row }) => <span className="font-semibold">{row.original.won}</span> },
+    { header: "L", accessorKey: "lost", meta: { align: "right" } },
+    { header: "ND", accessorKey: "no_decision", meta: { align: "right" } },
+    { header: "For", id: "for", accessorFn: (r) => r.runs_for, cell: ({ row }) => `${row.original.runs_for}/${row.original.wickets_lost} (${row.original.overs_for.overs})`, meta: { align: "right" } },
+    { header: "Against", id: "against", accessorFn: (r) => r.runs_against, cell: ({ row }) => `${row.original.runs_against}/${row.original.wickets_taken} (${row.original.overs_against.overs})`, meta: { align: "right" } },
+    { header: "Runs/over", id: "rr", accessorFn: (r) => r.run_rate.display, sortingFn: byComputed((r) => r.run_rate), meta: { align: "right" } },
+    {
+      header: "NRR", id: "nrr", accessorFn: (r) => r.net_run_rate.display, sortingFn: byComputed((r) => r.net_run_rate), meta: { align: "right" },
+      cell: ({ row }) => {
+        const t = nrrTone(row.original.net_run_rate);
+        return <span className={t === "down" ? "font-semibold text-destructive" : t === "up" ? "font-semibold text-success" : "font-semibold"}>{signed(row.original.net_run_rate)}</span>;
       },
-      { header: "RQ", id: "rq", accessorFn: (r) => r.run_quotient.display, sortingFn: byComputed((r) => r.run_quotient), meta: { align: "right" } },
-      { header: "Over rate", id: "or", accessorFn: (r) => r.over_rate.display, sortingFn: byComputed((r) => r.over_rate), meta: { align: "right" } },
-    ],
-    [],
-  );
-  const data = q.data ?? [];
+    },
+    { header: "RQ", id: "rq", accessorFn: (r) => r.run_quotient.display, sortingFn: byComputed((r) => r.run_quotient), meta: { align: "right" } },
+    { header: "Over rate", id: "or", accessorFn: (r) => r.over_rate.display, sortingFn: byComputed((r) => r.over_rate), meta: { align: "right" } },
+  ];
+}
+
+function TeamsBoard({ f, sort, view, grouped }: BoardProps) {
+  const q = useApi(["lb-teams", f, sort], () => ReportService.TeamStandings(f, sort));
+  const columns = useMemo(teamColumns, []);
   return (
-    <div className="space-y-2">
-      <DataTable columns={cols} data={data} loading={q.isLoading} error={q.error} dense empty={<EmptyState title="No completed matches" hint="Team standings count completed and finalized matches." />} />
-    </div>
+    <Board rows={q.data ?? []} loading={q.isLoading} error={q.error} view={view} grouped={grouped} toItem={teamItem(sort)} columns={columns}
+      empty={<EmptyState title="No completed matches" hint="Team standings count completed and finalized matches." />} />
   );
 }
 
-function Teams({ f, by, sp, setOpt }: TabProps) {
-  const sort = sp.get("sort") || "won";
+function TeamsKey() {
+  return (
+    <dl className="grid gap-x-6 gap-y-1 rounded-md border bg-card p-3 text-xs text-muted-foreground sm:grid-cols-2 xl:grid-cols-4">
+      <div><dt className="inline font-semibold text-foreground">ND</dt> <dd className="inline">tied, no result or abandoned.</dd></div>
+      <div><dt className="inline font-semibold text-foreground">NRR</dt> <dd className="inline">runs scored ÷ overs faced − runs conceded ÷ overs bowled. A side bowled out counts its full overs.</dd></div>
+      <div><dt className="inline font-semibold text-foreground">RQ</dt> <dd className="inline">(runs scored ÷ wickets lost) ÷ (runs conceded ÷ wickets taken).</dd></div>
+      <div><dt className="inline font-semibold text-foreground">Over rate</dt> <dd className="inline">overs bowled per hour, from innings with a recorded time.</dd></div>
+    </dl>
+  );
+}
+
+// ── One tab for every board ────────────────────────────────────────────
+
+interface BoardProps {
+  f: R.Filters;
+  sort: string;
+  view: View;
+  grouped: boolean;
+}
+
+const boards = {
+  batting: { sorts: battingSorts, dataset: "batting", extra: { min_innings: 1 }, Board: BattingBoard, empty: "No batting in completed matches",
+    note: "Strike rate counts the balls entered for each batter (legal balls and no-balls, not wides). Average is runs ÷ times out." },
+  bowling: { sorts: bowlingSorts, dataset: "bowling", extra: { min_balls: 0 }, Board: BowlingBoard, empty: "No bowling in completed matches",
+    note: "Balls bowled leave out wides and no-balls. Strike rate is balls ÷ wickets; economy is runs ÷ overs." },
+  fielding: { sorts: fieldingSorts, dataset: "fielding", extra: {}, Board: FieldingBoard, empty: "No fielding dismissals in completed matches",
+    note: "Catches, stumpings and run outs credited to a named fielder. Substitutes entered by name are not ranked." },
+  teams: { sorts: teamSorts, dataset: "standings", extra: {}, Board: TeamsBoard, empty: "No completed matches", note: "" },
+} as const;
+
+type BoardKind = keyof typeof boards;
+
+function BoardTab({ kind, f, by, sp, setOpt }: TabProps & { kind: BoardKind }) {
+  const b = boards[kind];
+  const sort = sp.get("sort") || b.sorts[0].value;
+  const view = (sp.get("view") as View) || "cards";
+  const download = (gf: R.Filters) => <ExportMenu label="Download" dataset={b.dataset} params={cleanParams({ ...gf, sort, ...b.extra })} />;
+  const BoardC = b.Board;
   return (
     <div className="space-y-4">
-      <TableBar exportMenu={by === "overall" && <ExportMenu label="Download" dataset="standings" params={cleanParams({ ...f, sort })} />}>
-        <RankBy options={teamSorts} value={sort} onChange={(v) => setOpt("sort", v)} />
-      </TableBar>
-      <Grouped f={f} by={by} download={(gf) => <ExportMenu label="Download" dataset="standings" params={cleanParams({ ...gf, sort })} />} empty="No completed matches" render={(gf, grouped) => <TeamsTable f={gf} sort={sort} grouped={grouped} />} />
-      <dl className="grid gap-x-6 gap-y-1 rounded-md border bg-card p-3 text-xs text-muted-foreground sm:grid-cols-2 xl:grid-cols-4">
-        <div><dt className="inline font-semibold text-foreground">ND</dt> <dd className="inline">tied, no result or abandoned.</dd></div>
-        <div><dt className="inline font-semibold text-foreground">NRR</dt> <dd className="inline">runs scored ÷ overs faced − runs conceded ÷ overs bowled. A side bowled out counts its full overs.</dd></div>
-        <div><dt className="inline font-semibold text-foreground">RQ</dt> <dd className="inline">(runs scored ÷ wickets lost) ÷ (runs conceded ÷ wickets taken).</dd></div>
-        <div><dt className="inline font-semibold text-foreground">Over rate</dt> <dd className="inline">overs bowled per hour, from innings with a recorded time.</dd></div>
-      </dl>
+      <div className="flex flex-wrap items-end gap-3">
+        <SimpleSelect className="w-52" options={[...b.sorts]} value={sort} onChange={(v) => setOpt("sort", v ?? b.sorts[0].value)} placeholder="Rank by" />
+        <ToggleGroup type="single" variant="outline" size="sm" value={view} onValueChange={(v) => v && setOpt("view", v === "cards" ? "" : v)} aria-label="Show as">
+          <ToggleGroupItem value="cards" className="gap-1.5 px-3" aria-label="Cards">
+            <LayoutList className="size-4" /> Cards
+          </ToggleGroupItem>
+          <ToggleGroupItem value="table" className="gap-1.5 px-3" aria-label="Table">
+            <Table2 className="size-4" /> Table
+          </ToggleGroupItem>
+        </ToggleGroup>
+        {b.note && <p className="max-w-xl pb-1.5 text-xs text-muted-foreground">{b.note}</p>}
+        <div className="ml-auto">{by === "overall" && download(f)}</div>
+      </div>
+      <Grouped f={f} by={by} download={download} empty={b.empty} render={(gf, grouped) => <BoardC f={gf} sort={sort} view={view} grouped={grouped} />} />
+      {kind === "teams" && <TeamsKey />}
     </div>
   );
 }
@@ -345,19 +494,6 @@ interface TabProps {
   by: GroupBy;
   sp: URLSearchParams;
   setOpt: (k: string, v: string) => void;
-}
-
-function RankBy({ options, value, onChange }: { options: { value: string; label: string }[]; value: string; onChange: (v: string) => void }) {
-  return (
-    <div className="space-y-1">
-      <Label className="text-xs">Rank by</Label>
-      <SimpleSelect className="w-48" options={options} value={value} onChange={(v) => onChange(v ?? options[0].value)} placeholder="Rank by" />
-    </div>
-  );
-}
-
-function StatsNote({ children }: { children: ReactNode }) {
-  return <p className="max-w-xl pb-1.5 text-xs text-muted-foreground">{children}</p>;
 }
 
 function Results({ f }: { f: R.Filters }) {
@@ -511,7 +647,7 @@ export default function Leaderboard() {
   const [sp, setSp] = useSearchParams();
   const tab = sp.get("tab") || "batting";
   const by = (sp.get("by") as GroupBy) || "overall";
-  const ranked = tab === "batting" || tab === "bowling" || tab === "teams";
+  const ranked = tab === "batting" || tab === "bowling" || tab === "fielding" || tab === "teams";
   const setOpt = (k: string, v: string) =>
     setSp(
       (p) => {
@@ -560,9 +696,7 @@ export default function Leaderboard() {
           </ToggleGroup>
         )}
       </div>
-      {tab === "batting" && <Batting f={f} by={by} sp={sp} setOpt={setOpt} />}
-      {tab === "bowling" && <Bowling f={f} by={by} sp={sp} setOpt={setOpt} />}
-      {tab === "teams" && <Teams f={f} by={by} sp={sp} setOpt={setOpt} />}
+      {ranked && <BoardTab key={tab} kind={tab as BoardKind} f={f} by={by} sp={sp} setOpt={setOpt} />}
       {tab === "results" && <Results f={f} />}
       {tab === "matches" && <Matches f={f} />}
       {tab === "players" && <Players f={f} sp={sp} setOpt={setOpt} />}
