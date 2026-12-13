@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useNavigate } from "react-router";
 import type { ColumnDef } from "@tanstack/react-table";
 import { CalendarRange, Plus } from "lucide-react";
@@ -16,7 +16,6 @@ import { formatDate } from "@/lib/format";
 import { useKeysetList } from "@/lib/list";
 import { useApi } from "@/lib/query";
 import { toOptions, useReference, useTeamOptions, useTournamentOptions } from "@/lib/refdata";
-import { NewMatchDialog } from "./NewMatch";
 
 const keys = ["q", "tournament_id", "zone_id", "competition_category_id", "team_id", "status", "date_from", "date_to", "sort"] as const;
 
@@ -26,7 +25,6 @@ export default function Matches() {
   const ref = useReference();
   const tournaments = useTournamentOptions();
   const teams = useTeamOptions();
-  const [open, setOpen] = useState(false);
   const sync = useApi(["sync-status"], () => SyncService.Status());
   const noVisibleData = sync.data?.snapshot_status === "complete" && sync.data?.last_pulled_seq > 0 && (sync.data?.visible_counts?.matches ?? 0) === 0;
   const { q, sort, ...filters } = v;
@@ -46,7 +44,7 @@ export default function Matches() {
             </div>
             <div className="truncate text-xs text-muted-foreground">
               {row.original.tournament.name}
-              {row.original.match_number ? ` · Match ${row.original.match_number}` : ""}
+              {row.original.match_number ? `, match ${row.original.match_number}` : ""}
             </div>
           </div>
         ),
@@ -76,7 +74,7 @@ export default function Matches() {
         actions={
           <>
             <ExportMenu dataset="matches" params={cleanParams(v)} />
-            <Button size="sm" onClick={() => setOpen(true)}>
+            <Button size="sm" onClick={() => nav("/matches/new")}>
               <Plus /> New match summary
             </Button>
           </>
@@ -118,11 +116,10 @@ export default function Matches() {
             icon={<CalendarRange className="size-8" />}
             title={active ? "No matches match these filters" : "No matches yet"}
             hint={active ? "Clear a filter or widen the dates." : noVisibleData ? "The server download finished, but no match summaries are visible to this account yet. Ask the Super Admin to share records or grant access — see Sync & data." : "Create a match, choose the squads, then enter the scorecard."}
-            action={!active && <Button onClick={() => setOpen(true)}>New match summary</Button>}
+            action={!active && <Button onClick={() => nav("/matches/new")}>New match summary</Button>}
           />
         }
       />
-      <NewMatchDialog open={open} onOpenChange={setOpen} />
     </Page>
   );
 }

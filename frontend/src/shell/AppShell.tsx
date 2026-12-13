@@ -1,7 +1,7 @@
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ChevronsUpDown, Cloud, CloudOff, CloudUpload, LogOut, Moon, RefreshCw, Sun, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ChevronsUpDown, Cloud, CloudOff, CloudUpload, LogOut, Palette, RefreshCw, type LucideIcon } from "lucide-react";
 import { BrandMark } from "@/components/brand";
 import {
   AlertDialog,
@@ -45,7 +45,8 @@ import { AuthService, SyncService } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/query";
 import { on } from "@/lib/events";
-import { useTheme } from "@/lib/theme";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ThemePicker } from "@/components/common/theme-picker";
 import { navAdmin, navMain, navRecords, navSystem, type NavItem } from "./nav";
 
 function NavGroup({ label, items }: { label: string; items: NavItem[] }) {
@@ -76,11 +77,11 @@ function NavGroup({ label, items }: { label: string; items: NavItem[] }) {
 }
 
 const syncLook: Record<string, { label: string; icon: LucideIcon; tone: string }> = {
-  synced: { label: "Synced", icon: Cloud, tone: "text-emerald-600 dark:text-emerald-400" },
+  synced: { label: "Synced", icon: Cloud, tone: "text-success" },
   syncing: { label: "Syncing", icon: RefreshCw, tone: "text-primary" },
-  pending: { label: "Not yet synced", icon: CloudUpload, tone: "text-amber-600 dark:text-amber-400" },
+  pending: { label: "Not yet synced", icon: CloudUpload, tone: "text-warning" },
   offline: { label: "Offline", icon: CloudOff, tone: "text-muted-foreground" },
-  conflict: { label: "Needs attention", icon: AlertTriangle, tone: "text-amber-600 dark:text-amber-400" },
+  conflict: { label: "Needs attention", icon: AlertTriangle, tone: "text-warning" },
   failed: { label: "Sync failed", icon: AlertTriangle, tone: "text-destructive" },
   upgrade_required: { label: "Update required", icon: AlertTriangle, tone: "text-destructive" },
 };
@@ -124,18 +125,24 @@ function SyncIndicator() {
   );
 }
 
-function ThemeToggle() {
-  const { resolved, setTheme } = useTheme();
-  const next = resolved === "dark" ? "light" : "dark";
+function ThemeMenu() {
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="icon" onClick={() => setTheme(next)} aria-label={`Switch to ${next} theme`}>
-          {resolved === "dark" ? <Sun /> : <Moon />}
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>Switch to {next} theme</TooltipContent>
-    </Tooltip>
+    <Popover>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="Colour theme">
+              <Palette />
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        <TooltipContent>Colour theme</TooltipContent>
+      </Tooltip>
+      <PopoverContent align="end" className="w-80 p-3">
+        <div className="mb-2 text-sm font-semibold">Colour theme</div>
+        <ThemePicker compact />
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -184,7 +191,7 @@ function UserMenu() {
           <div className="grid flex-1 text-left text-sm leading-tight">
             <span className="truncate font-medium">{name}</span>
             <span className="truncate text-xs opacity-70">
-              {session?.super_admin ? "Super Admin" : "User"} · {session?.online ? "online" : "offline"}
+              {session?.super_admin ? "Super Admin" : "User"}, {session?.online ? "online" : "offline"}
             </span>
           </div>
           <ChevronsUpDown className="ml-auto size-4" />
@@ -194,7 +201,7 @@ function UserMenu() {
         <DropdownMenuLabel className="space-y-1 text-xs font-normal text-muted-foreground">
           <div>{session?.username ? `@${session.username}` : name}</div>
           {until && <div>Offline access until {until.toLocaleDateString()}</div>}
-          {session?.clock_warning && <div className="text-amber-600">This computer's clock differs from the server's. Fix the Windows time.</div>}
+          {session?.clock_warning && <div className="text-warning">This computer's clock differs from the server's. Fix the Windows time.</div>}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
@@ -230,8 +237,8 @@ export function AppShell() {
               <SidebarMenuButton size="lg" asChild className="hover:bg-transparent">
                 <Link to="/">
                   <BrandMark className="size-8" />
-                  <div className="grid text-left leading-tight">
-                    <span className="font-semibold text-white">UPCA Cricket</span>
+                  <div className="grid text-left leading-tight group-data-[collapsible=icon]:hidden">
+                    <span className="font-display text-lg font-bold tracking-wide text-sidebar-accent-foreground">UPCA Cricket</span>
                     <span className="text-xs opacity-70">Summary by AP Sir</span>
                   </div>
                 </Link>
@@ -255,12 +262,12 @@ export function AppShell() {
         <SidebarRail />
       </Sidebar>
       <SidebarInset className="min-w-0">
-        <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b bg-background/95 px-3 backdrop-blur">
+        <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center gap-2 border-b bg-card px-3">
           <SidebarTrigger />
           <Separator orientation="vertical" className="mx-1 h-5" />
           <SectionTitle />
           <SyncIndicator />
-          <ThemeToggle />
+          <ThemeMenu />
         </header>
         <div className="min-h-0 flex-1">
           <Outlet />

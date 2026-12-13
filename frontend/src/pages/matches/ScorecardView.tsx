@@ -21,7 +21,7 @@ export function Value({ c, className, bare }: { c: F.Computed; className?: strin
         </span>
       </TooltipTrigger>
       <TooltipContent>
-        {local ? "Calculated on this computer" : "Confirmed by the server"} · formula set {c.formula_set}
+        {local ? "Calculated on this computer" : "Confirmed by the server"}, formula set {c.formula_set}
         {c.provisional ? " (provisional)" : ""}
       </TooltipContent>
     </Tooltip>
@@ -45,7 +45,7 @@ function InningsBlock({ iv }: { iv: Q.InningsView }) {
     <Card className="gap-0 overflow-hidden py-0">
       <CardHeader className="flex flex-row flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b bg-muted/40 py-3">
         <CardTitle className="text-base">
-          Innings {iv.innings_number} · {iv.batting_team.name}
+          Innings {iv.innings_number}: {iv.batting_team.name}
         </CardTitle>
         <div className="flex items-baseline gap-2">
           <span className="text-2xl font-semibold tabular-nums">
@@ -138,7 +138,7 @@ function InningsBlock({ iv }: { iv: Q.InningsView }) {
                   <div key={"t" + m.milestone_runs} className="flex justify-between">
                     <span>Team {m.milestone_runs}</span>
                     <span className="tabular text-muted-foreground">
-                      {d(m.minutes)} min · {d(m.balls)} balls
+                      {d(m.minutes)} min, {d(m.balls)} balls
                     </span>
                   </div>
                 ))}
@@ -148,7 +148,7 @@ function InningsBlock({ iv }: { iv: Q.InningsView }) {
                       {b.player.name} {m.milestone_runs}
                     </span>
                     <span className="tabular text-muted-foreground">
-                      {d(m.minutes)} min · {d(m.balls)} balls
+                      {d(m.minutes)} min, {d(m.balls)} balls
                     </span>
                   </div>
                 ))}

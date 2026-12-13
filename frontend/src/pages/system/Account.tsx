@@ -149,7 +149,7 @@ function TwoFactorCard() {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          {st?.enabled ? <ShieldCheck className="size-4 text-emerald-600" /> : <ShieldOff className="size-4 text-muted-foreground" />} Two-step verification
+          {st?.enabled ? <ShieldCheck className="size-4 text-success" /> : <ShieldOff className="size-4 text-muted-foreground" />} Two-step verification
         </CardTitle>
         <CardDescription>When it is on, the app asks for a code from your authenticator app every time it starts, also offline.</CardDescription>
       </CardHeader>
@@ -213,7 +213,7 @@ function TwoFactorCard() {
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="secondary">On</Badge>
               {st.confirmed_at && <span className="text-muted-foreground">since {formatDateTime(st.confirmed_at)}</span>}
-              <span className="text-muted-foreground">· {st.backup_codes_left} recovery codes left</span>
+              <span className="text-muted-foreground">({st.backup_codes_left} recovery codes left)</span>
               <Badge variant={st.authenticator_ready ? "outline" : "destructive"}>{st.authenticator_ready ? "Offline unlock ready" : "Offline unlock not set up"}</Badge>
             </div>
             {!st.authenticator_ready && (
@@ -308,7 +308,7 @@ function DevicesCard() {
                   {d.name ?? "Unnamed"} {d.is_current && <Badge variant="secondary">This computer</Badge>} {d.revoked_at && <Badge variant="outline">Signed out</Badge>}
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  {d.app_version ? `App ${d.app_version} · ` : ""}
+                  {d.app_version ? `App ${d.app_version}, ` : ""}
                   {d.last_seen_at ? `Last seen ${formatDateTime(d.last_seen_at)}` : "Never seen"}
                 </div>
               </div>

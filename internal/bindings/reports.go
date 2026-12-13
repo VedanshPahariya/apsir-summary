@@ -305,26 +305,26 @@ func (s *ExportService) OpenFile(_ context.Context, path string) error {
 
 // UIPrefs are remembered UI choices (global, before sign-in too).
 type UIPrefs struct {
-	Theme string `json:"theme"` // light | dark | system
+	Theme string `json:"theme"` // pavilion | stadium | redball | floodlights (legacy: light | dark | system)
 }
 
 // UIPrefs returns the remembered UI choices.
-// Example: SettingsService.UIPrefs() → {theme: "light"}
+// Example: SettingsService.UIPrefs() → {theme: "pavilion"}
 func (s *SettingsService) UIPrefs(_ context.Context) (UIPrefs, error) {
 	t := s.k.Settings.Get().Theme
 	if t == "" {
-		t = "light"
+		t = "pavilion"
 	}
 	return UIPrefs{Theme: t}, nil
 }
 
 // SetUIPrefs saves UI choices.
-// Example: SettingsService.SetUIPrefs({theme: "dark"}) → null
+// Example: SettingsService.SetUIPrefs({theme: "floodlights"}) → null
 func (s *SettingsService) SetUIPrefs(_ context.Context, p UIPrefs) error {
 	switch p.Theme {
-	case "light", "dark", "system":
+	case "pavilion", "stadium", "redball", "floodlights", "light", "dark", "system":
 	default:
-		return apperr.WithMessage(apperr.ValidationFailed, "Theme must be light, dark or system.")
+		return apperr.WithMessage(apperr.ValidationFailed, "Theme must be pavilion, stadium, redball or floodlights.")
 	}
 	return fail(s.k.Settings.Update(func(g *platform.GlobalSettings) { g.Theme = p.Theme }))
 }

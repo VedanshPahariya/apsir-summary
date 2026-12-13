@@ -214,8 +214,8 @@ SettingsService covers database info and backups.
 | `DatabaseInfo` |  | `DatabaseInfo, error` | DatabaseInfo returns paths, sizes and schema version. | `SettingsService.DatabaseInfo() → {path, size_bytes, schema_version: 2}` |
 | `ExportBackup` | `backupID string`, `destDir string` | `string, error` | ExportBackup copies a backup to a folder chosen by the user. | `SettingsService.ExportBackup("<backup id>", "E:\\") → "E:\\upca-manual-….db"` |
 | `RestoreBackup` | `backupID string` | `store.Manifest, error` | RestoreBackup restores a backup (current data is kept in quarantine). | `SettingsService.RestoreBackup("<backup id>") → {id, kind, …}` |
-| `SetUIPrefs` | `p UIPrefs` | `error` | SetUIPrefs saves UI choices. | `SettingsService.SetUIPrefs({theme: "dark"}) → null` |
-| `UIPrefs` |  | `UIPrefs, error` | UIPrefs returns the remembered UI choices. | `SettingsService.UIPrefs() → {theme: "light"}` |
+| `SetUIPrefs` | `p UIPrefs` | `error` | SetUIPrefs saves UI choices. | `SettingsService.SetUIPrefs({theme: "floodlights"}) → null` |
+| `UIPrefs` |  | `UIPrefs, error` | UIPrefs returns the remembered UI choices. | `SettingsService.UIPrefs() → {theme: "pavilion"}` |
 
 ## SyncService
 

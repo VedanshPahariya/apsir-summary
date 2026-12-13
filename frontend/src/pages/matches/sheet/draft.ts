@@ -1,0 +1,408 @@
+// The scoresheet draft: everything on the UPCA paper card as editable text,
+// built from Go's scorecard and turned back into binding inputs on save.
+// Pure functions only, so the conversions are unit-tested.
+import type { C, Q } from "@/lib/api";
+import { num } from "../grid";
+
+/** A player chosen in a cell. */
+export interface PickedPlayer {
+  id: string;
+  name: string;
+}
+
+/** Minutes and balls for one milestone cell pair. */
+export interface MB {
+  minutes: string;
+  balls: string;
+}
+
+export interface BatRow {
+  id: string; // batting entry id, "" for a new row
+  player: PickedPlayer | null;
+  how: string; // dismissal type id, "" = did not bat
+  fielder: PickedPlayer | null;
+  fielderName: string; // substitute fielder typed by name
+  bowler: PickedPlayer | null;
+  runs: string;
+  minutes: string;
+  balls: string;
+  fours: string;
+  sixes: string;
+  m50: MB;
+  m100: MB;
+  /** 150, 200… milestones are kept as they are; the paper card has no cells for them. */
+  moreMilestones: C.MilestoneInput[];
+}
+
+export interface BowlRow {
+  id: string;
+  player: PickedPlayer | null;
+  type: string; // bowling type id
+  overs: string;
+  maidens: string;
+  runs: string;
+  wickets: string;
+  wides: string;
+  noBalls: string;
+}
+
+export interface FowCell {
+  score: string;
+  ogBat: string; // batting position of the outgoing batter
+  over: string;
+}
+
+export const TEAM_MILESTONES = [50, 100, 150, 200, 250, 300] as const;
+
+export interface InningsDraft {
+  id: string; // "" until the innings is created
+  number: number;
+  battingTeamId: string;
+  meta: {
+    startedAt: string;
+    finishedAt: string;
+    captain: PickedPlayer | null;
+    keeper: PickedPlayer | null;
+    overs: string;
+    wickets: string;
+    duration: string;
+    status: string;
+    closure: string;
+    comments: string;
+  };
+  extras: { byes: string; legByes: string; wides: string; noBalls: string; penalty: string };
+  batting: BatRow[];
+  bowling: BowlRow[];
+  fow: FowCell[];
+  teamMilestones: MB[]; // one per TEAM_MILESTONES entry
+}
+
+export interface SheetDraft {
+  header: C.MatchHeaderInput;
+  innings: [InningsDraft, InningsDraft];
+  officials: C.OfficialsInput;
+  result: C.ResultInput;
+}
+
+export const BAT_ROWS = 12;
+export const BOWL_ROWS = 10;
+export const FOW_COLS = 10;
+
+const str = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
+const ref = (r: Q.Ref | null | undefined): PickedPlayer | null => (r ? { id: r.id, name: r.name } : null);
+const blankMB = (): MB => ({ minutes: "", balls: "" });
+
+export const blankBat = (): BatRow => ({
+  id: "", player: null, how: "", fielder: null, fielderName: "", bowler: null, runs: "", minutes: "", balls: "", fours: "", sixes: "",
+  m50: blankMB(), m100: blankMB(), moreMilestones: [],
+});
+
+export const blankBowl = (): BowlRow => ({ id: "", player: null, type: "", overs: "", maidens: "", runs: "", wickets: "", wides: "", noBalls: "" });
+
+const blankFow = (): FowCell => ({ score: "", ogBat: "", over: "" });
+
+/** pad grows a list with blanks to at least n entries. */
+export function pad<T>(list: T[], n: number, blank: () => T): T[] {
+  const out = [...list];
+  while (out.length < n) out.push(blank());
+  return out;
+}
+
+export const today = () => new Date().toISOString().slice(0, 10);
+
+export const blankHeader = (): C.MatchHeaderInput => ({
+  tournament_id: "", zone_id: null, match_number: null, team_a_id: "", team_b_id: "", overs_per_innings: 20,
+  toss_winner_team_id: null, toss_decision: null, match_date: today(), match_time: null, ground_id: null,
+});
+
+export function blankInnings(number: number, battingTeamId: string): InningsDraft {
+  return {
+    id: "", number, battingTeamId,
+    meta: { startedAt: "", finishedAt: "", captain: null, keeper: null, overs: "", wickets: "", duration: "", status: "not_started", closure: "", comments: "" },
+    extras: { byes: "", legByes: "", wides: "", noBalls: "", penalty: "" },
+    batting: pad([], BAT_ROWS, blankBat),
+    bowling: pad([], BOWL_ROWS, blankBowl),
+    fow: pad([], FOW_COLS, blankFow),
+    teamMilestones: TEAM_MILESTONES.map(blankMB),
+  };
+}
+
+/** firstBattingTeam follows the toss: the winner bats first unless it chose to bowl. */
+export function firstBattingTeam(h: C.MatchHeaderInput): string {
+  const other = (id: string) => (id === h.team_a_id ? h.team_b_id : h.team_a_id);
+  if (!h.toss_winner_team_id) return h.team_a_id;
+  return h.toss_decision === "bowl" ? other(h.toss_winner_team_id) : h.toss_winner_team_id;
+}
+
+export function otherTeam(h: C.MatchHeaderInput, teamId: string): string {
+  return teamId === h.team_a_id ? h.team_b_id : teamId === h.team_b_id ? h.team_a_id : "";
+}
+
+export function blankSheet(): SheetDraft {
+  return {
+    header: blankHeader(),
+    innings: [blankInnings(1, ""), blankInnings(2, "")],
+    officials: { umpire_1_id: null, umpire_2_id: null, referee_id: null, scorer_id: null },
+    result: { result_type_id: null, winner_team_id: null, win_margin: null, win_margin_type: null, result_text: null, player_of_match_id: null },
+  };
+}
+
+function milestone(b: Q.BattingView, runs: number): MB {
+  const m = (b.milestones ?? []).find((x) => x.milestone_runs === runs);
+  return m ? { minutes: str(m.minutes), balls: str(m.balls) } : blankMB();
+}
+
+function inningsFrom(iv: Q.InningsView): InningsDraft {
+  const batting = (iv.batting ?? []).map<BatRow>((b) => ({
+    id: b.id, player: ref(b.player), how: b.how_out?.id ?? "", fielder: ref(b.fielder), fielderName: b.fielder ? "" : (b.fielder_name ?? ""),
+    bowler: ref(b.bowler), runs: b.did_not_bat ? "" : str(b.runs), minutes: str(b.minutes), balls: str(b.balls),
+    fours: b.did_not_bat || !b.fours ? "" : str(b.fours), sixes: b.did_not_bat || !b.sixes ? "" : str(b.sixes),
+    m50: milestone(b, 50), m100: milestone(b, 100),
+    moreMilestones: (b.milestones ?? []).filter((m) => m.milestone_runs > 100).map((m) => ({ milestone_runs: m.milestone_runs, minutes: m.minutes ?? null, balls: m.balls ?? null })),
+  }));
+  const bowling = (iv.bowling ?? []).map<BowlRow>((b) => ({
+    id: b.id, player: ref(b.player), type: b.bowling_type?.id ?? "", overs: b.overs.overs, maidens: str(b.maidens), runs: str(b.runs_conceded),
+    wickets: str(b.wickets), wides: str(b.wides), noBalls: str(b.no_balls),
+  }));
+  const fowCount = Math.max(FOW_COLS, ...(iv.fall_of_wickets ?? []).map((f) => f.wicket_number));
+  const fow = Array.from({ length: fowCount }, blankFow);
+  for (const f of iv.fall_of_wickets ?? []) {
+    fow[f.wicket_number - 1] = { score: str(f.score), ogBat: str(f.og_bat), over: f.over?.overs ?? "" };
+  }
+  const ex = iv.extras;
+  const zeroBlank = (n: number) => (n ? String(n) : "");
+  return {
+    id: iv.id, number: iv.innings_number, battingTeamId: iv.batting_team.id,
+    meta: {
+      startedAt: iv.started_at ?? "", finishedAt: iv.finished_at ?? "", captain: ref(iv.captain), keeper: ref(iv.wicketkeeper),
+      overs: iv.entered_overs?.overs ?? "", wickets: str(iv.entered_wickets), duration: str(iv.duration_minutes), status: iv.status,
+      closure: iv.closure ?? "", comments: iv.comments ?? "",
+    },
+    extras: { byes: zeroBlank(ex.byes), legByes: zeroBlank(ex.leg_byes), wides: zeroBlank(ex.wides), noBalls: zeroBlank(ex.no_balls), penalty: zeroBlank(ex.penalty_runs) },
+    batting: pad(batting, BAT_ROWS, blankBat),
+    bowling: pad(bowling, BOWL_ROWS, blankBowl),
+    fow,
+    teamMilestones: TEAM_MILESTONES.map((r) => {
+      const m = (iv.team_milestones ?? []).find((x) => x.milestone_runs === r);
+      return m ? { minutes: str(m.minutes), balls: str(m.balls) } : blankMB();
+    }),
+  };
+}
+
+/** fromScorecard builds the sheet from Go's read model. The paper card holds
+ *  two innings; innings 3 and 4 (rare) are not shown on the sheet. */
+export function fromScorecard(sc: Q.Scorecard): SheetDraft {
+  const m = sc.match;
+  const header: C.MatchHeaderInput = {
+    tournament_id: m.tournament.id, zone_id: m.zone?.id ?? null, match_number: m.match_number ?? null, team_a_id: m.team_a.id, team_b_id: m.team_b.id,
+    overs_per_innings: m.overs_per_innings ?? null, toss_winner_team_id: m.toss_winner?.id ?? null, toss_decision: m.toss_decision ?? null,
+    match_date: m.match_date, match_time: m.match_time ?? null, ground_id: m.ground?.id ?? null,
+  };
+  const byNum = (n: number) => (sc.innings ?? []).find((i) => i.innings_number === n);
+  const i1 = byNum(1);
+  const i2 = byNum(2);
+  const first = i1?.batting_team.id ?? firstBattingTeam(header);
+  return {
+    header,
+    innings: [
+      i1 ? inningsFrom(i1) : blankInnings(1, first),
+      i2 ? inningsFrom(i2) : blankInnings(2, otherTeam(header, first)),
+    ],
+    officials: { umpire_1_id: m.umpire_1?.id ?? null, umpire_2_id: m.umpire_2?.id ?? null, referee_id: m.referee?.id ?? null, scorer_id: m.scorer?.id ?? null },
+    result: {
+      result_type_id: m.result_type?.id ?? null, winner_team_id: m.winner?.id ?? null, win_margin: m.win_margin ?? null, win_margin_type: m.win_margin_type ?? null,
+      result_text: m.result_text ?? null, player_of_match_id: m.player_of_match?.id ?? null,
+    },
+  };
+}
+
+// ── Back to binding inputs ─────────────────────────────────────────────
+
+const nz = (s: string) => num(s) ?? 0;
+const mbInput = (runs: number, mb: MB): C.MilestoneInput | null =>
+  mb.minutes.trim() || mb.balls.trim() ? { milestone_runs: runs, minutes: num(mb.minutes), balls: num(mb.balls) } : null;
+
+export const batRowUsed = (r: BatRow) => !!r.player;
+export const bowlRowUsed = (r: BowlRow) => !!r.player;
+export const fowUsed = (f: FowCell) => f.score.trim() !== "" || f.ogBat.trim() !== "" || f.over.trim() !== "";
+
+/** Each list keeps the sheet row index of every sent entry, so Go's
+ *  entries.<i>.<field> errors land on the right row. */
+export interface Indexed<T> {
+  entries: T[];
+  rows: number[];
+}
+
+export function battingInput(inn: InningsDraft): Indexed<C.BattingEntryInput> {
+  const rows: number[] = [];
+  const entries: C.BattingEntryInput[] = [];
+  inn.batting.forEach((r, i) => {
+    if (!batRowUsed(r) || !r.player) return;
+    rows.push(i);
+    const milestones = [mbInput(50, r.m50), mbInput(100, r.m100), ...r.moreMilestones].filter((m): m is C.MilestoneInput => m !== null);
+    entries.push({
+      id: r.id || undefined, batting_position: entries.length + 1, player_id: r.player.id, dismissal_type_id: r.how || null,
+      fielder_player_id: r.fielder?.id ?? null, fielder_name: r.fielder ? null : r.fielderName.trim() || null, bowler_player_id: r.bowler?.id ?? null,
+      runs: nz(r.runs), minutes: num(r.minutes), balls: num(r.balls), fours: nz(r.fours), sixes: nz(r.sixes), milestones,
+    });
+  });
+  return { entries, rows };
+}
+
+export function bowlingInput(inn: InningsDraft): Indexed<C.BowlingEntryInput> {
+  const rows: number[] = [];
+  const entries: C.BowlingEntryInput[] = [];
+  inn.bowling.forEach((r, i) => {
+    if (!bowlRowUsed(r) || !r.player) return;
+    rows.push(i);
+    entries.push({
+      id: r.id || undefined, bowling_order: entries.length + 1, player_id: r.player.id, bowling_type_id: r.type || null, overs: r.overs.trim() || "0",
+      maidens: nz(r.maidens), runs_conceded: nz(r.runs), wickets: nz(r.wickets), wides: nz(r.wides), no_balls: nz(r.noBalls),
+    });
+  });
+  return { entries, rows };
+}
+
+/** positionOf maps a sheet batting row index to the batting position that
+ *  battingInput gives it (blank rows are skipped). */
+export function positionMap(inn: InningsDraft): Map<number, number> {
+  const out = new Map<number, number>();
+  battingInput(inn).rows.forEach((row, i) => out.set(row + 1, i + 1));
+  return out;
+}
+
+/** fowInput turns the FOW grid into entries. ogBat on the sheet is the row
+ *  number on the card; entryIdByPosition comes from the saved batting card. */
+export function fowInput(inn: InningsDraft, entryIdByPosition: Map<number, string>): Indexed<C.FOWInput> {
+  const rows: number[] = [];
+  const entries: C.FOWInput[] = [];
+  const pos = positionMap(inn);
+  inn.fow.forEach((f, i) => {
+    if (!fowUsed(f)) return;
+    rows.push(i);
+    const og = num(f.ogBat);
+    const position = og === null ? undefined : pos.get(og);
+    entries.push({
+      wicket_number: i + 1, score: nz(f.score), over: f.over.trim() || null,
+      outgoing_batting_entry_id: position === undefined ? null : (entryIdByPosition.get(position) ?? null),
+    });
+  });
+  return { entries, rows };
+}
+
+export function teamMilestonesInput(inn: InningsDraft): C.MilestoneInput[] {
+  return TEAM_MILESTONES.map((r, i) => mbInput(r, inn.teamMilestones[i])).filter((m): m is C.MilestoneInput => m !== null);
+}
+
+export function extrasInput(inn: InningsDraft): C.ExtrasInput {
+  const e = inn.extras;
+  return { byes: nz(e.byes), leg_byes: nz(e.legByes), wides: nz(e.wides), no_balls: nz(e.noBalls), penalty_runs: nz(e.penalty) };
+}
+
+/** inningsHasContent is true once anything is written in the innings. */
+export function inningsHasContent(inn: InningsDraft): boolean {
+  const m = inn.meta;
+  return (
+    inn.batting.some(batRowUsed) || inn.bowling.some(bowlRowUsed) || inn.fow.some(fowUsed) ||
+    !!(m.startedAt || m.finishedAt || m.captain || m.keeper || m.overs || m.wickets || m.duration || m.comments) ||
+    Object.values(inn.extras).some((v) => v.trim() !== "") || inn.teamMilestones.some((t) => t.minutes || t.balls)
+  );
+}
+
+/** inningsMetaInput fills in a sensible status: a finish time closes the
+ *  innings, any entry starts it. The scorer can still choose one. */
+export function inningsMetaInput(inn: InningsDraft): C.InningsInput {
+  const m = inn.meta;
+  let status = m.status || "not_started";
+  if (status === "not_started" && inningsHasContent(inn)) status = "in_progress";
+  if (status === "in_progress" && m.finishedAt) status = "closed";
+  return {
+    innings_number: inn.number, batting_team_id: inn.battingTeamId, started_at: m.startedAt || null, finished_at: m.finishedAt || null,
+    duration_minutes: num(m.duration), captain_player_id: m.captain?.id ?? null, wicketkeeper_player_id: m.keeper?.id ?? null,
+    overs: m.overs.trim() || null, wickets: num(m.wickets), status, closure: m.closure || null, comments: m.comments.trim() || null,
+  };
+}
+
+// ── Squads built from the sheet ────────────────────────────────────────
+
+/** playersNeeded lists, per team, every player the sheet names: batters,
+ *  captain and keeper for the batting side; bowlers, fielders and the
+ *  bowler credited with a wicket for the fielding side. Order is first use. */
+export function playersNeeded(d: SheetDraft, extra: { teamId: string; player: PickedPlayer }[] = []): Map<string, PickedPlayer[]> {
+  const out = new Map<string, PickedPlayer[]>();
+  const add = (teamId: string, p: PickedPlayer | null) => {
+    if (!teamId || !p) return;
+    const list = out.get(teamId) ?? [];
+    if (!list.some((x) => x.id === p.id)) list.push(p);
+    out.set(teamId, list);
+  };
+  for (const inn of d.innings) {
+    if (!inningsHasContent(inn)) continue;
+    const bat = inn.battingTeamId;
+    const bowl = otherTeam(d.header, bat);
+    add(bat, inn.meta.captain);
+    add(bat, inn.meta.keeper);
+    for (const r of inn.batting) {
+      add(bat, r.player);
+      add(bowl, r.fielder);
+      add(bowl, r.bowler);
+    }
+    for (const r of inn.bowling) add(bowl, r.player);
+  }
+  for (const e of extra) add(e.teamId, e.player);
+  return out;
+}
+
+// ── Dirty tracking ─────────────────────────────────────────────────────
+
+export type Part = "header" | "meta" | "extras" | "batting" | "bowling" | "fow" | "teamMilestones" | "officials" | "result";
+
+const j = (v: unknown) => JSON.stringify(v);
+
+export interface Dirt {
+  header: boolean;
+  innings: [Set<Part>, Set<Part>];
+  officials: boolean;
+  result: boolean;
+}
+
+export function diff(base: SheetDraft, d: SheetDraft): Dirt {
+  const inn = (i: 0 | 1) => {
+    const s = new Set<Part>();
+    const a = base.innings[i];
+    const b = d.innings[i];
+    if (a.battingTeamId !== b.battingTeamId || j(a.meta) !== j(b.meta)) s.add("meta");
+    if (j(a.extras) !== j(b.extras)) s.add("extras");
+    // Compared as binding inputs, so blank rows added or cleared do not count.
+    if (j(battingInput(a).entries) !== j(battingInput(b).entries)) s.add("batting");
+    if (j(bowlingInput(a).entries) !== j(bowlingInput(b).entries)) s.add("bowling");
+    if (j(a.fow.filter(fowUsed)) !== j(b.fow.filter(fowUsed)) || j(a.fow.map(fowUsed)) !== j(b.fow.map(fowUsed))) s.add("fow");
+    if (j(a.teamMilestones) !== j(b.teamMilestones)) s.add("teamMilestones");
+    return s;
+  };
+  return {
+    header: j(base.header) !== j(d.header),
+    innings: [inn(0), inn(1)],
+    officials: j(base.officials) !== j(d.officials),
+    result: j(base.result) !== j(d.result),
+  };
+}
+
+export const isDirty = (x: Dirt) => x.header || x.officials || x.result || x.innings[0].size > 0 || x.innings[1].size > 0;
+
+const partLabel: Record<Part, string> = {
+  header: "match details", meta: "innings details", extras: "extras", batting: "batting", bowling: "bowling", fow: "fall of wickets",
+  teamMilestones: "team milestones", officials: "officials", result: "result",
+};
+
+/** describeDirt names the unsaved parts in plain words for the save bar. */
+export function describeDirt(x: Dirt): string[] {
+  const out: string[] = [];
+  if (x.header) out.push("Match details");
+  x.innings.forEach((s, i) => {
+    if (s.size) out.push(`${i === 0 ? "1st" : "2nd"} innings ${[...s].map((p) => partLabel[p]).join(", ")}`);
+  });
+  if (x.result) out.push("Result");
+  if (x.officials) out.push("Officials");
+  return out;
+}

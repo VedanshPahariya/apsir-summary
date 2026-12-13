@@ -177,7 +177,7 @@ function Bowling({ f, sp, setOpt }: { f: R.Filters; sp: URLSearchParams; setOpt:
             <CardTitle className="text-sm">Top 10 wicket-takers in this view</CardTitle>
           </CardHeader>
           <CardContent className="px-4">
-            <Bars horizontal label="Wickets" color="var(--chart-2)" rows={data.slice(0, 10).map((r) => ({ name: r.player, value: r.wickets }))} />
+            <Bars horizontal label="Wickets" color="var(--chart-3)" rows={data.slice(0, 10).map((r) => ({ name: r.player, value: r.wickets }))} />
           </CardContent>
         </Card>
       )}
@@ -346,7 +346,7 @@ export default function Reports() {
   const f = bi.filters;
   return (
     <Page>
-      <PageHeader title="Reports" description={`${describeRange(f)} · Statistics count only completed and finalized matches on this computer.`} />
+      <PageHeader title="Reports" description={`${describeRange(f)}. Statistics count only completed and finalized matches on this computer.`} />
       <BIFilterBar state={bi} />
       <Tabs
         value={tab}

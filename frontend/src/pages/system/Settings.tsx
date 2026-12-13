@@ -1,11 +1,10 @@
 import { useState } from "react";
-import { DatabaseBackup, FolderOpen, HardDriveDownload, Monitor, Moon, RotateCcw, Sun } from "lucide-react";
+import { DatabaseBackup, FolderOpen, HardDriveDownload, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Confirm } from "@/components/common/confirm";
 import { Page, PageHeader, Spinner } from "@/components/common/page";
 import { AppService, ExportService, SettingsService } from "@/lib/api";
@@ -13,13 +12,12 @@ import { toAppError } from "@/lib/apperror";
 import { useAuth } from "@/lib/auth";
 import { formatDateTime } from "@/lib/format";
 import { useAction, useApi } from "@/lib/query";
-import { useTheme, type Theme } from "@/lib/theme";
+import { ThemePicker } from "@/components/common/theme-picker";
 
 const mb = (b: number) => `${(b / 1024 / 1024).toFixed(1)} MB`;
 const kindLabel: Record<string, string> = { hourly: "Hourly", daily: "Daily", pre_migration: "Before update", manual: "Manual", pre_restore: "Before restore" };
 
 export default function Settings() {
-  const { theme, setTheme } = useTheme();
   const { session } = useAuth();
   const info = useApi(["dbinfo"], () => SettingsService.DatabaseInfo());
   const backups = useApi(["backups"], () => SettingsService.Backups());
@@ -48,14 +46,10 @@ export default function Settings() {
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Appearance</CardTitle>
-          <CardDescription>Remembered on this computer.</CardDescription>
+          <CardDescription>Choose a colour theme. It is remembered on this computer.</CardDescription>
         </CardHeader>
         <CardContent>
-          <ToggleGroup type="single" variant="outline" value={theme} onValueChange={(v) => v && setTheme(v as Theme)}>
-            <ToggleGroupItem value="light" className="gap-2 px-3"><Sun className="size-4" /> Light</ToggleGroupItem>
-            <ToggleGroupItem value="dark" className="gap-2 px-3"><Moon className="size-4" /> Dark</ToggleGroupItem>
-            <ToggleGroupItem value="system" className="gap-2 px-3"><Monitor className="size-4" /> Match Windows</ToggleGroupItem>
-          </ToggleGroup>
+          <ThemePicker />
         </CardContent>
       </Card>
 

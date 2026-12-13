@@ -51,7 +51,7 @@ export default function TeamDetail() {
             <SyncMark state={t.sync_state} />
           </span>
         }
-        description={[t.zone?.name, t.district?.name].filter(Boolean).join(" · ") || "No zone or district"}
+        description={[t.zone?.name, t.district?.name].filter(Boolean).join(", ") || "No zone or district"}
         actions={
           <>
             <Button variant="outline" size="sm" onClick={() => setEdit(true)}>
@@ -113,7 +113,7 @@ export default function TeamDetail() {
               </Command>
               <div className="flex items-center justify-between border-t p-2 text-xs text-muted-foreground">
                 <span>
-                  {picked.length} selected · {free - picked.length} places left
+                  {picked.length} selected, {free - picked.length} places left
                 </span>
                 <Button size="sm" disabled={!picked.length || add.isPending} onClick={() => add.mutate(picked)}>
                   Add {picked.length || ""}

@@ -3,10 +3,10 @@ import { Toaster as Sonner, type ToasterProps } from "sonner";
 import { useTheme } from "@/lib/theme";
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { resolved } = useTheme();
+  const { info } = useTheme();
   return (
     <Sonner
-      theme={resolved}
+      theme={info.dark ? "dark" : "light"}
       className="toaster group"
       position="bottom-right"
       icons={{

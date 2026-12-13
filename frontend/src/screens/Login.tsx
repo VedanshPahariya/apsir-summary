@@ -269,7 +269,7 @@ export function Login() {
           <button type="button" className="flex w-full items-center gap-2 text-xs text-muted-foreground hover:text-foreground" onClick={() => setEditServer(true)}>
             <Server className="size-3.5" />
             <span className="truncate">{server?.server_url ?? "Server"}</span>
-            <span className={server?.state === "online" ? "text-emerald-600" : "text-amber-600"}>{server?.state === "online" ? "● online" : "○ unreachable"}</span>
+            <span className={server?.state === "online" ? "text-success" : "text-warning"}>{server?.state === "online" ? "● online" : "○ unreachable"}</span>
             <span className="ml-auto underline">Change</span>
           </button>
         )}

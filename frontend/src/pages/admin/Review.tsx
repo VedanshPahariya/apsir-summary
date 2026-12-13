@@ -84,7 +84,7 @@ function ConflictSheet({ id, onClose }: { id: string; onClose: () => void }) {
       <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
         <SheetHeader>
           <SheetTitle>{d ? `${d.resource_type.replaceAll("_", " ")} change` : "Change"}</SheetTitle>
-          <SheetDescription>{d ? `${kinds[d.kind] ?? d.kind} · base version ${d.base_version ?? "new"}, server version ${d.server_version ?? "—"}` : ""}</SheetDescription>
+          <SheetDescription>{d ? `${kinds[d.kind] ?? d.kind}: base version ${d.base_version ?? "new"}, server version ${d.server_version ?? "—"}` : ""}</SheetDescription>
         </SheetHeader>
         <div className="space-y-4 px-4 pb-6">
           {c.isLoading && <LoadingBlock rows={5} />}
@@ -109,7 +109,7 @@ function ConflictSheet({ id, onClose }: { id: string; onClose: () => void }) {
                         </TableCell>
                       )}
                       <TableCell className="font-medium">{r.field.replaceAll("_", " ")}</TableCell>
-                      <TableCell className={r.same ? "" : "font-semibold text-amber-700 dark:text-amber-400"}>{show(r.incoming)}</TableCell>
+                      <TableCell className={r.same ? "" : "font-semibold text-warning"}>{show(r.incoming)}</TableCell>
                       <TableCell>{show(r.server)}</TableCell>
                     </TableRow>
                   ))}

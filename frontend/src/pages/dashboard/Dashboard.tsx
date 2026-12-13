@@ -16,10 +16,10 @@ import { useApi } from "@/lib/query";
 import { findingLabel } from "@/pages/matches/ScorecardView";
 
 const statusConfig = {
-  finalized: { label: "Finalized", color: "var(--chart-1)" },
-  completed: { label: "Completed", color: "var(--chart-2)" },
-  in_progress: { label: "In progress", color: "var(--chart-4)" },
-  draft: { label: "Draft", color: "var(--chart-3)" },
+  finalized: { label: "Finalized", color: "var(--chart-3)" },
+  completed: { label: "Completed", color: "var(--chart-1)" },
+  in_progress: { label: "In progress", color: "var(--chart-2)" },
+  draft: { label: "Draft", color: "var(--chart-5)" },
 } satisfies ChartConfig;
 
 function qs(f: Record<string, string>, extra: Record<string, string> = {}) {
@@ -113,8 +113,7 @@ export default function Dashboard() {
         title="Dashboard"
         description={
           <span className="flex flex-wrap items-center gap-x-2">
-            <span>{describeRange(f)}</span>
-            <span aria-hidden>·</span>
+            <span>{describeRange(f)}.</span>
             <span>Data on this computer{o?.last_sync_at ? `, last synced ${formatDateTime(o.last_sync_at)}` : ", not yet synced with the server"}</span>
             {o?.provisional && (
               <Badge variant="outline" className="gap-1 font-normal">
@@ -132,7 +131,7 @@ export default function Dashboard() {
         <Kpi label="In progress" loading={overview.isLoading} value={o?.matches_by_status?.in_progress ?? 0} context={`${o?.matches_by_status?.draft ?? 0} drafts`} />
         <Kpi label="Runs scored" loading={overview.isLoading} value={o?.runs_scored.toLocaleString("en-IN")} context={`By bat, ${o?.innings ?? 0} innings in completed matches`} />
         <Kpi label="Wickets" loading={overview.isLoading} value={o?.wickets_taken.toLocaleString("en-IN")} context="From dismissals, completed matches" />
-        <Kpi label="Players · Teams" loading={overview.isLoading} value={`${o?.players ?? 0} · ${o?.teams ?? 0}`} context={`${o?.tournaments ?? 0} tournaments`} />
+        <Kpi label="Players" loading={overview.isLoading} value={o?.players ?? 0} context={`In ${o?.teams ?? 0} teams, ${o?.tournaments ?? 0} tournaments`} />
         <Kpi
           label="Unsynced changes"
           loading={overview.isLoading}
@@ -181,7 +180,7 @@ export default function Dashboard() {
                       {r.team_a} vs {r.team_b}
                     </div>
                     <div className="truncate text-xs text-muted-foreground">
-                      {r.winner ? `${r.winner} won${r.margin ? ` by ${r.margin}` : ""}` : r.result_type} · {formatDate(r.match_date)}
+                      {r.winner ? `${r.winner} won${r.margin ? ` by ${r.margin}` : ""}` : r.result_type}, {formatDate(r.match_date)}
                     </div>
                   </div>
                   <MatchStatus status={r.status} />
@@ -258,7 +257,7 @@ export default function Dashboard() {
               <EmptyState title="No completed matches yet" />
             ) : (
               <>
-                <RankBars rows={(bowl.data ?? []).map((b) => ({ name: b.player, value: b.wickets }))} valueKey="wickets" label="Wickets" color="var(--chart-2)" />
+                <RankBars rows={(bowl.data ?? []).map((b) => ({ name: b.player, value: b.wickets }))} valueKey="wickets" label="Wickets" color="var(--chart-3)" />
                 <Table className="mt-2 text-xs">
                   <TableHeader>
                     <TableRow>
@@ -343,7 +342,7 @@ export default function Dashboard() {
                     <div className="min-w-0">
                       <div className="truncate text-sm font-medium">{q.title}</div>
                       <div className="truncate text-xs text-muted-foreground">
-                        {[...(q.incomplete ?? []), ...(q.warning_codes ?? []).map((c) => findingLabel[c] ?? c)].join(" · ")}
+                        {[...(q.incomplete ?? []), ...(q.warning_codes ?? []).map((c) => findingLabel[c] ?? c)].join("; ")}
                       </div>
                     </div>
                   </button>

@@ -40,11 +40,11 @@ const conflictViews = {
 } as const;
 
 const states: Record<string, { label: string; hint: string; icon: typeof Cloud; tone: string }> = {
-  synced: { label: "Up to date", hint: "Every change has reached the server.", icon: Cloud, tone: "text-emerald-600 dark:text-emerald-400" },
+  synced: { label: "Up to date", hint: "Every change has reached the server.", icon: Cloud, tone: "text-success" },
   syncing: { label: "Syncing", hint: "Sending and receiving changes.", icon: RefreshCw, tone: "text-primary" },
-  pending: { label: "Waiting", hint: "Changes will be sent in a moment.", icon: CloudUpload, tone: "text-amber-600 dark:text-amber-400" },
+  pending: { label: "Waiting", hint: "Changes will be sent in a moment.", icon: CloudUpload, tone: "text-warning" },
   offline: { label: "Offline", hint: "The server cannot be reached. Changes stay on this computer.", icon: CloudOff, tone: "text-muted-foreground" },
-  conflict: { label: "Needs attention", hint: "Some changes were rejected or wait for review.", icon: AlertTriangle, tone: "text-amber-600 dark:text-amber-400" },
+  conflict: { label: "Needs attention", hint: "Some changes were rejected or wait for review.", icon: AlertTriangle, tone: "text-warning" },
   failed: { label: "Sync failed", hint: "The last sync stopped with an error; it retries automatically.", icon: AlertTriangle, tone: "text-destructive" },
   upgrade_required: { label: "Update required", hint: "Install the newer version to sync. Local work continues.", icon: AlertTriangle, tone: "text-destructive" },
 };
@@ -94,7 +94,7 @@ export default function Sync() {
           return <span className="text-xs text-muted-foreground">{keys.slice(0, 5).map((k) => k.replaceAll("_", " ")).join(", ")}{keys.length > 5 ? ` +${keys.length - 5}` : ""}</span>;
         },
       },
-      { header: "Status", accessorKey: "status", cell: ({ row }) => <span className="text-xs capitalize">{row.original.status.replaceAll("_", " ")}{row.original.attempts > 1 ? ` · ${row.original.attempts} tries` : ""}</span> },
+      { header: "Status", accessorKey: "status", cell: ({ row }) => <span className="text-xs capitalize">{row.original.status.replaceAll("_", " ")}{row.original.attempts > 1 ? ` (${row.original.attempts} tries)` : ""}</span> },
       {
         header: "",
         id: "actions",
@@ -193,8 +193,8 @@ export default function Sync() {
             <CardTitle className="text-sm">Waiting to upload, by kind</CardTitle>
             <CardDescription className="text-xs">
               {st.data?.last_push_at ? `Last sent ${formatDateTime(st.data.last_push_at)}` : "Nothing sent yet"}
-              {st.data?.last_pull_at ? ` · Last received ${formatDateTime(st.data.last_pull_at)}` : ""}
-              {st.data?.last_error_code ? ` · Last error ${st.data.last_error_code.replaceAll("_", " ").toLowerCase()}` : ""}
+              {st.data?.last_pull_at ? `. Last received ${formatDateTime(st.data.last_pull_at)}` : ""}
+              {st.data?.last_error_code ? `. Last error ${st.data.last_error_code.replaceAll("_", " ").toLowerCase()}` : ""}
             </CardDescription>
           </CardHeader>
           <CardContent className="px-4">
