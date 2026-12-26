@@ -14,6 +14,12 @@ import {
 import { MatchService } from "@/lib/api";
 import { toAppError, type AppError } from "@/lib/apperror";
 
+/** reviewDeclined is what a write resolves to when the scorer cancels the
+ *  review question: nothing was written, so it must not look like success. */
+export const reviewDeclined = (): AppError => ({
+  code: "REVIEW_DECLINED", message: "Not saved. Your changes are still here; save again to send them for review.", retryable: false, needs_connection: false,
+});
+
 type Run = (fn: () => Promise<unknown>, success?: string) => Promise<AppError | null>;
 
 const Ctx = createContext<Run | null>(null);
@@ -71,7 +77,7 @@ export function MatchEditProvider({ matchId, children }: { matchId: string; chil
   return (
     <Ctx.Provider value={run}>
       {children}
-      <AlertDialog open={ask} onOpenChange={(o) => !o && (setAsk(false), pending.current?.resolve(null), (pending.current = null))}>
+      <AlertDialog open={ask} onOpenChange={(o) => !o && (setAsk(false), pending.current?.resolve(reviewDeclined()), (pending.current = null))}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Send changes for review?</AlertDialogTitle>
@@ -88,8 +94,12 @@ export function MatchEditProvider({ matchId, children }: { matchId: string; chil
                 pending.current = null;
                 setAsk(false);
                 if (!p) return;
-                await MatchService.ConfirmReview(matchId);
-                p.resolve(await finish(p.fn, p.success));
+                p.resolve(
+                  await finish(async () => {
+                    await MatchService.ConfirmReview(matchId);
+                    await p.fn();
+                  }, p.success),
+                );
               }}
             >
               Continue in review mode

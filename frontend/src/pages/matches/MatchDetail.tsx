@@ -19,6 +19,7 @@ import { History } from "./History";
 import { ScorecardView } from "./ScorecardView";
 import { NewPlayerProvider } from "./sheet/NewPlayer";
 import { Scoresheet } from "./sheet/Scoresheet";
+import { skipUnsavedCheck } from "./sheet/UnsavedGuard";
 
 const modeText: Record<string, { label: string; hint: string; icon: typeof Lock }> = {
   direct: { label: "You are scoring", hint: "This computer holds the scoring lock; changes apply directly when synced.", icon: Pencil },
@@ -40,7 +41,7 @@ function Header({ sc, mode }: { sc: Q.Scorecard; mode: string }) {
   const nav = useNavigate();
   const m = sc.match;
   const [pdfBusy, setPdfBusy] = useState(false);
-  const del = useAction(() => MatchService.Delete(m.id), { success: "Match deleted", onSuccess: () => nav("/matches") });
+  const del = useAction(() => MatchService.Delete(m.id), { success: "Match deleted", onSuccess: () => nav("/matches", { state: skipUnsavedCheck }) });
   const mt = modeText[mode] ?? modeText.direct;
   const MIcon = mt.icon;
 
@@ -147,8 +148,9 @@ export default function MatchDetail() {
               <TabsTrigger value="scorecard">Scorecard</TabsTrigger>
               <TabsTrigger value="history">History</TabsTrigger>
             </TabsList>
-            <TabsContent value="sheet" className="mt-4">
-              <Scoresheet sc={data} refetch={async () => (await sc.refetch()).data ?? undefined} locked={m === "read_only"} />
+            {/* Stays mounted, so unsaved edits survive a look at the other tabs. */}
+            <TabsContent value="sheet" forceMount className="mt-4 data-[state=inactive]:hidden">
+              <Scoresheet key={id} sc={data} refetch={async () => (await sc.refetch()).data ?? undefined} locked={m === "read_only"} />
             </TabsContent>
             <TabsContent value="scorecard" className="mt-4">
               <ScorecardView sc={data} />

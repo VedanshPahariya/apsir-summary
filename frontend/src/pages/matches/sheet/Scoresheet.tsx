@@ -15,6 +15,7 @@ import { FooterBlock } from "./FooterBlock";
 import { HeaderBlock, missingError, missingHeaderFields } from "./HeaderBlock";
 import { InningsBlock } from "./InningsBlock";
 import { saveSheet, type SaveFailure } from "./save";
+import { skipUnsavedCheck, UnsavedGuard } from "./UnsavedGuard";
 
 /** A new match's draft and any save failure survive the move from
  *  /matches/new to /matches/<id> once the match is created. */
@@ -150,7 +151,7 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
       setFailures(f);
       if (!matchId && res.id) {
         handover.set(res.id, { draft, failures: f });
-        nav(`/matches/${res.id}`, { replace: true });
+        nav(`/matches/${res.id}`, { replace: true, state: skipUnsavedCheck });
       }
       requestAnimationFrame(() => document.querySelector("[aria-invalid=true], [role=alert]")?.scrollIntoView({ block: "center", behavior: "smooth" }));
       return;
@@ -158,7 +159,7 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
     toast.success(matchId ? "Sheet saved" : "Match summary saved");
     if (!matchId && res.id) {
       handover.delete(res.id);
-      nav(`/matches/${res.id}`, { replace: true });
+      nav(`/matches/${res.id}`, { replace: true, state: skipUnsavedCheck });
       return;
     }
     const fresh = await refetch?.();
@@ -188,6 +189,7 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
 
   return (
     <div className="space-y-0">
+      <UnsavedGuard when={!locked && isDirty(dirt)} />
       <div className={cn("overflow-hidden rounded-lg border bg-card", locked && "opacity-95")}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b px-4 pt-3 pb-2">
           <div>
