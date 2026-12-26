@@ -42,6 +42,15 @@ export function DataQuality(f: reports$0.Filters, limit: number): $CancellablePr
 }
 
 /**
+ * FieldingLeaderboard ranks fielders by dismissals, catches, stumpings or
+ * run_outs (kinds come from dismissal flags). limit 0 = all.
+ * Example: ReportService.FieldingLeaderboard({}, "dismissals", 10) → [{player: "…", dismissals: 8, catches: 0, stumpings: 7, run_outs: 1}]
+ */
+export function FieldingLeaderboard(f: reports$0.Filters, sort: string, limit: number): $CancellablePromise<reports$0.FieldingRow[] | null> {
+    return $Call.ByID(57801952, f, sort, limit);
+}
+
+/**
  * MatchesByMonth groups matches per month by status.
  * Example: ReportService.MatchesByMonth({}) → [{month: "2026-12", total: 4, by_status: {completed: 3}}]
  */
@@ -88,4 +97,15 @@ export function PlayersBy(dimension: string, teamID: string): $CancellablePromis
  */
 export function Results(f: reports$0.Filters, limit: number): $CancellablePromise<reports$0.Result[] | null> {
     return $Call.ByID(313336293, f, limit);
+}
+
+/**
+ * TeamStandings ranks teams over counting matches: played, won, lost, no
+ * decision, runs and overs for and against, run rate, net run rate, run
+ * quotient and over rate (sort: won, net_run_rate, run_quotient, run_rate,
+ * over_rate, played).
+ * Example: ReportService.TeamStandings({}, "won") → [{team: "…", won: 2, net_run_rate: {display: "0.58"}}]
+ */
+export function TeamStandings(f: reports$0.Filters, sort: string): $CancellablePromise<reports$0.StandingRow[] | null> {
+    return $Call.ByID(3763978493, f, sort);
 }

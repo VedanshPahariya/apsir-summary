@@ -27,6 +27,7 @@ type Params struct {
 	HundredThreshold         int      // batting.hundreds lower bound (inclusive)
 	DurationToleranceMinutes int      // DURATION_MISMATCH tolerance
 	BallsPerOver             int      // overs base for rates
+	AllOutWickets            int      // wickets that make a side all out (team.all_out)
 }
 
 // BattingRow is one batting entry as the formulas see it. Flags come from the
@@ -72,15 +73,15 @@ type MilestoneRow struct {
 
 // InningsInput is everything an innings formula may read.
 type InningsInput struct {
-	ID                                       string
-	Number                                   int
-	Byes, LegByes, Wides, NoBalls, Penalty   int
-	EnteredBalls, EnteredWickets, Duration   *int
-	StartedAt, FinishedAt                    string // "HH:MM" or ""
-	Batting                                  []BattingRow
-	Bowling                                  []BowlingRow
-	FallOfWickets                            []FOWRow
-	TeamMilestones                           []MilestoneRow
+	ID                                     string
+	Number                                 int
+	Byes, LegByes, Wides, NoBalls, Penalty int
+	EnteredBalls, EnteredWickets, Duration *int
+	StartedAt, FinishedAt                  string // "HH:MM" or ""
+	Batting                                []BattingRow
+	Bowling                                []BowlingRow
+	FallOfWickets                          []FOWRow
+	TeamMilestones                         []MilestoneRow
 }
 
 // MatchInput is everything a match-level check may read.
@@ -140,6 +141,37 @@ type BowlingStats struct {
 // Figure is a bowler's figures in one innings, for best-bowling comparison.
 type Figure struct {
 	Wickets, Runs int
+}
+
+// TeamInnings is one innings of one side, as the team formulas see it.
+type TeamInnings struct {
+	Runs         int  // grand total
+	Balls        int  // legal balls faced (balls used for rates)
+	Wickets      int  // wickets lost
+	ClosedAllOut bool // the innings was closed as all out
+	QuotaOvers   *int // overs per innings; nil = unlimited
+}
+
+// TeamAgg is one side's sums over many matches, built from TeamInnings rows
+// by the reports package (balls for NRR come from team.balls_for_nrr).
+type TeamAgg struct {
+	RunsFor          int // Σ grand totals while batting
+	BallsFaced       int // Σ legal balls faced
+	BallsForNRR      int // Σ balls faced as counted for net run rate
+	WicketsLost      int
+	RunsAgainst      int // Σ opponents' grand totals
+	BallsAgainstNRR  int // Σ opponents' balls as counted for net run rate
+	WicketsTaken     int
+	BallsBowledTimed int // balls bowled in opponents' innings whose duration is known
+	MinutesBowled    int // those innings' minutes
+}
+
+// TeamStats is the derived team figures.
+type TeamStats struct {
+	RunRate     Ratio
+	NetRunRate  Ratio
+	RunQuotient Ratio
+	OverRate    Ratio
 }
 
 // Finding is a consistency-check warning (BE §9.5).

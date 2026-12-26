@@ -33,6 +33,14 @@ func DivRat(a, b Ratio) Ratio {
 	return Ratio{r: new(big.Rat).Quo(a.r, b.r)}
 }
 
+// Sub returns a − b; null when either is null.
+func Sub(a, b Ratio) Ratio {
+	if a.r == nil || b.r == nil {
+		return Null()
+	}
+	return Ratio{r: new(big.Rat).Sub(a.r, b.r)}
+}
+
 // MulInt returns a × n; null stays null.
 func MulInt(a Ratio, n int) Ratio {
 	if a.r == nil {

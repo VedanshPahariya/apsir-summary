@@ -100,6 +100,32 @@ func (s *ReportService) BowlingLeaderboard(ctx context.Context, f reports.Filter
 	return v, fail(err)
 }
 
+// FieldingLeaderboard ranks fielders by dismissals, catches, stumpings or
+// run_outs (kinds come from dismissal flags). limit 0 = all.
+// Example: ReportService.FieldingLeaderboard({}, "dismissals", 10) → [{player: "…", dismissals: 8, catches: 0, stumpings: 7, run_outs: 1}]
+func (s *ReportService) FieldingLeaderboard(ctx context.Context, f reports.Filters, sort string, limit int) ([]reports.FieldingRow, error) {
+	r, err := s.r()
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.Fielding(ctx, f, sort, limit)
+	return v, fail(err)
+}
+
+// TeamStandings ranks teams over counting matches: played, won, lost, no
+// decision, runs and overs for and against, run rate, net run rate, run
+// quotient and over rate (sort: won, net_run_rate, run_quotient, run_rate,
+// over_rate, played).
+// Example: ReportService.TeamStandings({}, "won") → [{team: "…", won: 2, net_run_rate: {display: "0.58"}}]
+func (s *ReportService) TeamStandings(ctx context.Context, f reports.Filters, sort string) ([]reports.StandingRow, error) {
+	r, err := s.r()
+	if err != nil {
+		return nil, err
+	}
+	v, err := r.Standings(ctx, f, sort)
+	return v, fail(err)
+}
+
 // PlayersBy counts players by district, zone, batting_style, bowling_type
 // or player_type, optionally within one team's roster.
 // Example: ReportService.PlayersBy("district", "") → [{label: "Kanpur Nagar", count: 40}]
@@ -203,8 +229,8 @@ func pdfMeta(s base, u *app.UserSession) pdf.Meta {
 
 // Export builds a dataset with every filtered row and saves it as "pdf" or
 // "xlsx". Datasets: matches, players, teams, masters (params.kind), batting,
-// bowling, results, matches_by_tournament, matches_by_zone_category,
-// players_by (params.dimension), data_quality.
+// bowling, fielding, standings, results, matches_by_tournament,
+// matches_by_zone_category, players_by (params.dimension), data_quality.
 // Example: ExportService.Export({dataset: "batting", params: {sort: "runs"}}, "xlsx") → {path: "C:\\…\\UPCA_Batting_leaderboard.xlsx"}
 func (s *ExportService) Export(ctx context.Context, req export.Request, format string) (ExportResult, error) {
 	u, err := s.user()
@@ -305,27 +331,26 @@ func (s *ExportService) OpenFile(_ context.Context, path string) error {
 
 // UIPrefs are remembered UI choices (global, before sign-in too).
 type UIPrefs struct {
-	Theme string `json:"theme"` // light | dark | system
+	Theme string `json:"theme"` // pavilion | stadium | redball | floodlights (legacy: light | dark | system)
 }
 
 // UIPrefs returns the remembered UI choices.
-// Example: SettingsService.UIPrefs() → {theme: "light"}
+// Example: SettingsService.UIPrefs() → {theme: "pavilion"}
 func (s *SettingsService) UIPrefs(_ context.Context) (UIPrefs, error) {
 	t := s.k.Settings.Get().Theme
 	if t == "" {
-		t = "light"
+		t = "pavilion"
 	}
 	return UIPrefs{Theme: t}, nil
 }
 
 // SetUIPrefs saves UI choices.
-// Example: SettingsService.SetUIPrefs({theme: "dark"}) → null
+// Example: SettingsService.SetUIPrefs({theme: "floodlights"}) → null
 func (s *SettingsService) SetUIPrefs(_ context.Context, p UIPrefs) error {
 	switch p.Theme {
-	case "light", "dark", "system":
+	case "pavilion", "stadium", "redball", "floodlights", "light", "dark", "system":
 	default:
-		return apperr.WithMessage(apperr.ValidationFailed, "Theme must be light, dark or system.")
+		return apperr.WithMessage(apperr.ValidationFailed, "Theme must be pavilion, stadium, redball or floodlights.")
 	}
 	return fail(s.k.Settings.Update(func(g *platform.GlobalSettings) { g.Theme = p.Theme }))
 }
-

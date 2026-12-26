@@ -5,10 +5,12 @@ export type {
     BattingRow,
     BowlingRow,
     Count,
+    FieldingRow,
     Filters,
     Grouping,
     MonthCount,
     Overview,
     QualityIssue,
-    Result
+    Result,
+    StandingRow
 } from "./models.js";

@@ -41,7 +41,7 @@ export function Recovery() {
             <div className="rounded-md border p-3 text-sm">
               <div className="font-medium">Latest verified backup</div>
               <div className="text-muted-foreground">
-                {formatDateTime(latest.created_at)} · {latest.kind.replace("_", " ")} · {(latest.size_bytes / 1024 / 1024).toFixed(1)} MB
+                {formatDateTime(latest.created_at)}, {latest.kind.replace("_", " ")}, {(latest.size_bytes / 1024 / 1024).toFixed(1)} MB
               </div>
             </div>
           ) : (

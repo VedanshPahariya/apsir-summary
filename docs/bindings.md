@@ -89,7 +89,7 @@ ExportService writes PDF and Excel files chosen through the native save dialog.
 
 | Method | Parameters | Returns | Description | Example |
 | --- | --- | --- | --- | --- |
-| `Export` | `req export.Request`, `format string` | `ExportResult, error` | Export builds a dataset with every filtered row and saves it as "pdf" or "xlsx". Datasets: matches, players, teams, masters (params.kind), batting, bowling, results, matches_by_tournament, matches_by_zone_category, players_by (params.dimension), data_quality. | `ExportService.Export({dataset: "batting", params: {sort: "runs"}}, "xlsx") → {path: "C:\\…\\UPCA_Batting_leaderboard.xlsx"}` |
+| `Export` | `req export.Request`, `format string` | `ExportResult, error` | Export builds a dataset with every filtered row and saves it as "pdf" or "xlsx". Datasets: matches, players, teams, masters (params.kind), batting, bowling, fielding, standings, results, matches_by_tournament, matches_by_zone_category, players_by (params.dimension), data_quality. | `ExportService.Export({dataset: "batting", params: {sort: "runs"}}, "xlsx") → {path: "C:\\…\\UPCA_Batting_leaderboard.xlsx"}` |
 | `ExportMatchPDF` | `matchID string` | `ExportResult, error` | ExportMatchPDF renders the UPCA scorecard PDF offline and saves it. | `ExportService.ExportMatchPDF("<match>") → {path: "C:\\…\\UPCA_Match_….pdf"} or {cancelled: true}` |
 | `OpenFile` | `path string` | `error` | OpenFile opens an exported file with its default program. | `ExportService.OpenFile("C:\\…\\file.pdf") → null` |
 | `PickFolder` | `title string` | `string, error` | PickFolder opens the native folder picker ("" when cancelled). | `ExportService.PickFolder("Export backup to") → "E:\\Backups"` |
@@ -196,12 +196,14 @@ device holds; only completed and finalized matches count for statistics).
 | `BattingLeaderboard` | `f reports.Filters`, `sort string`, `minInnings int`, `limit int` | `[]reports.BattingRow, error` | BattingLeaderboard ranks batters (sort: runs, average, strike_rate, innings, hundreds, fifties, sixes, high_score). limit 0 = all. | `ReportService.BattingLeaderboard({}, "runs", 1, 10) → [{player: "…", runs: 412, average: {display: "51.50"}}]` |
 | `BowlingLeaderboard` | `f reports.Filters`, `sort string`, `minBalls int`, `limit int` | `[]reports.BowlingRow, error` | BowlingLeaderboard ranks bowlers (sort: wickets, average, economy, strike_rate, runs, maidens, overs). minBalls filters by legal balls. | `ReportService.BowlingLeaderboard({}, "wickets", 0, 10) → [{player: "…", wickets: 9, best: "4/21"}]` |
 | `DataQuality` | `f reports.Filters`, `limit int` | `[]reports.QualityIssue, error` | DataQuality lists recent matches with warnings, unsynced changes or gaps. | `ReportService.DataQuality({}, 50) → [{title: "A vs B", warnings: 2, warning_codes: ["WIDES_MISMATCH"]}]` |
+| `FieldingLeaderboard` | `f reports.Filters`, `sort string`, `limit int` | `[]reports.FieldingRow, error` | FieldingLeaderboard ranks fielders by dismissals, catches, stumpings or run_outs (kinds come from dismissal flags). limit 0 = all. | `ReportService.FieldingLeaderboard({}, "dismissals", 10) → [{player: "…", dismissals: 8, catches: 0, stumpings: 7, run_outs: 1}]` |
 | `MatchesByMonth` | `f reports.Filters` | `[]reports.MonthCount, error` | MatchesByMonth groups matches per month by status. | `ReportService.MatchesByMonth({}) → [{month: "2026-12", total: 4, by_status: {completed: 3}}]` |
 | `MatchesByTournament` | `f reports.Filters` | `[]reports.Grouping, error` | MatchesByTournament groups matches per tournament. | `ReportService.MatchesByTournament({}) → [{label: "UP T20", matches: 8, completed: 6}]` |
 | `MatchesByZoneCategory` | `f reports.Filters` | `[]reports.Grouping, error` | MatchesByZoneCategory groups matches per zone and competition category. | `ReportService.MatchesByZoneCategory({}) → [{label: "Kanpur Zone", secondary: "Zone", matches: 5}]` |
 | `Overview` | `f reports.Filters` | `reports.Overview, error` | Overview returns the dashboard headline numbers. | `ReportService.Overview({zone_id: "…"}) → {matches: 12, matches_by_status: {…}, runs_scored: 2140}` |
 | `PlayersBy` | `dimension string`, `teamID string` | `[]reports.Count, error` | PlayersBy counts players by district, zone, batting_style, bowling_type or player_type, optionally within one team's roster. | `ReportService.PlayersBy("district", "") → [{label: "Kanpur Nagar", count: 40}]` |
 | `Results` | `f reports.Filters`, `limit int` | `[]reports.Result, error` | Results lists match results, newest first. | `ReportService.Results({}, 10) → [{team_a, team_b, winner: "…", margin: "4 wickets"}]` |
+| `TeamStandings` | `f reports.Filters`, `sort string` | `[]reports.StandingRow, error` | TeamStandings ranks teams over counting matches: played, won, lost, no decision, runs and overs for and against, run rate, net run rate, run quotient and over rate (sort: won, net_run_rate, run_quotient, run_rate, over_rate, played). | `ReportService.TeamStandings({}, "won") → [{team: "…", won: 2, net_run_rate: {display: "0.58"}}]` |
 
 ## SettingsService
 
@@ -214,8 +216,8 @@ SettingsService covers database info and backups.
 | `DatabaseInfo` |  | `DatabaseInfo, error` | DatabaseInfo returns paths, sizes and schema version. | `SettingsService.DatabaseInfo() → {path, size_bytes, schema_version: 2}` |
 | `ExportBackup` | `backupID string`, `destDir string` | `string, error` | ExportBackup copies a backup to a folder chosen by the user. | `SettingsService.ExportBackup("<backup id>", "E:\\") → "E:\\upca-manual-….db"` |
 | `RestoreBackup` | `backupID string` | `store.Manifest, error` | RestoreBackup restores a backup (current data is kept in quarantine). | `SettingsService.RestoreBackup("<backup id>") → {id, kind, …}` |
-| `SetUIPrefs` | `p UIPrefs` | `error` | SetUIPrefs saves UI choices. | `SettingsService.SetUIPrefs({theme: "dark"}) → null` |
-| `UIPrefs` |  | `UIPrefs, error` | UIPrefs returns the remembered UI choices. | `SettingsService.UIPrefs() → {theme: "light"}` |
+| `SetUIPrefs` | `p UIPrefs` | `error` | SetUIPrefs saves UI choices. | `SettingsService.SetUIPrefs({theme: "floodlights"}) → null` |
+| `UIPrefs` |  | `UIPrefs, error` | UIPrefs returns the remembered UI choices. | `SettingsService.UIPrefs() → {theme: "pavilion"}` |
 
 ## SyncService
 

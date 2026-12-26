@@ -43,6 +43,13 @@ type Set struct {
 	BowlingStrikeRate func(s *Set, a BowlingAgg) Ratio
 	BetterBowling     func(s *Set, a, b Figure) bool
 
+	TeamAllOut      func(s *Set, in TeamInnings) bool
+	TeamBallsForNRR func(s *Set, in TeamInnings) int
+	TeamRunRate     func(s *Set, a TeamAgg) Ratio
+	TeamNetRunRate  func(s *Set, a TeamAgg) Ratio
+	TeamRunQuotient func(s *Set, a TeamAgg) Ratio
+	TeamOverRate    func(s *Set, a TeamAgg) Ratio
+
 	MatchCounts func(s *Set, status string) bool
 
 	Consistency func(s *Set, m MatchInput) []Finding
@@ -76,6 +83,12 @@ var Catalogue = []CatalogueEntry{
 	{"bowling.economy", "Economy", "runs conceded ÷ (balls ÷ 6), 2 dp", "null when balls = 0"},
 	{"bowling.strike_rate", "Bowling strike rate", "balls ÷ wickets, 2 dp", "null when wickets = 0"},
 	{"bowling.best", "Best bowling in one innings", "most wickets, then fewest runs", "null when no spells"},
+	{"team.all_out", "Whether a side was all out", "innings closed as all out, or wickets lost ≥ 10 (set parameter)", "—"},
+	{"team.balls_for_nrr", "Balls counted for net run rate", "the full quota (overs per innings × 6) when the side was all out, else balls faced", "—"},
+	{"team.run_rate", "Team runs per over", "runs scored ÷ balls faced × 6, 2 dp", "null when balls = 0"},
+	{"team.net_run_rate", "Net run rate", "runs scored ÷ overs faced − runs conceded ÷ overs bowled (overs from team.balls_for_nrr), 2 dp", "null when either side's balls = 0"},
+	{"team.run_quotient", "Run quotient", "(runs scored ÷ wickets lost) ÷ (runs conceded ÷ wickets taken), 2 dp", "null when wickets lost, wickets taken or runs conceded = 0"},
+	{"team.over_rate", "Over rate (overs per hour)", "overs bowled ÷ minutes × 60, over innings whose duration is known, 2 dp", "null when minutes = 0"},
 	{"stats.match_counts", "Whether a match counts for statistics", "status completed or finalized", "—"},
 }
 
@@ -157,6 +170,16 @@ func (s *Set) Bowling(a BowlingAgg) BowlingStats {
 		Average:    s.BowlingAverage(s, a),
 		Economy:    s.BowlingEconomy(s, a),
 		StrikeRate: s.BowlingStrikeRate(s, a),
+	}
+}
+
+// Team computes the derived team figures from raw aggregates.
+func (s *Set) Team(a TeamAgg) TeamStats {
+	return TeamStats{
+		RunRate:     s.TeamRunRate(s, a),
+		NetRunRate:  s.TeamNetRunRate(s, a),
+		RunQuotient: s.TeamRunQuotient(s, a),
+		OverRate:    s.TeamOverRate(s, a),
 	}
 }
 

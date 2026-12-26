@@ -1,0 +1,148 @@
+// Saving the scoresheet: one button, many Go commands in dependency order.
+// Every command is its own transaction in Go, so a failure part-way keeps
+// what was already saved and the sheet shows the error on the failing part.
+import { InningsService, MatchService, TeamService, type Q } from "@/lib/api";
+import { toAppError, type AppError } from "@/lib/apperror";
+import {
+  battingInput,
+  bowlingInput,
+  type Dirt,
+  extrasInput,
+  fowInput,
+  inningsHasContent,
+  inningsMetaInput,
+  playersNeeded,
+  type SheetDraft,
+  teamMilestonesInput,
+} from "./draft";
+
+/** Where an error belongs on the sheet: "header", "squads", "officials",
+ *  "result", or "inn<0|1>.<part>". */
+export type ErrorKey = string;
+
+export interface SaveFailure {
+  key: ErrorKey;
+  error: AppError;
+  /** Maps Go's entries.<i> index back to sheet rows, for row errors. */
+  rows?: number[];
+}
+
+/** Run executes one Go call; it resolves to an AppError instead of throwing
+ *  (MatchEditProvider's run, which also handles review mode). */
+export type Run = (fn: () => Promise<unknown>) => Promise<AppError | null>;
+
+class Stop extends Error {
+  constructor(public failure: SaveFailure) {
+    super(failure.error.message);
+  }
+}
+
+async function step(run: Run, key: ErrorKey, fn: () => Promise<unknown>, rows?: number[]) {
+  const e = await run(fn);
+  if (e) throw new Stop({ key, error: e, rows });
+}
+
+/** ensureSquads adds every player named on the sheet to the team roster (if
+ *  missing) and to the match squad, keeping the existing squad order. */
+async function ensureSquads(run: Run, matchId: string, d: SheetDraft, squads: Q.SquadView[], motm: { teamId: string; playerId: string } | null) {
+  const extra = motm ? [{ teamId: motm.teamId, player: { id: motm.playerId, name: "" } }] : [];
+  for (const [teamId, players] of playersNeeded(d, extra)) {
+    let roster: string[] = [];
+    await step(run, "squads", async () => {
+      roster = ((await TeamService.Roster(teamId)) ?? []).map((r) => r.player.id);
+    });
+    const missing = players.filter((p) => !roster.includes(p.id)).map((p) => p.id);
+    if (missing.length) await step(run, "squads", () => TeamService.AddPlayers(teamId, missing));
+    const current = (squads.find((s) => s.team.id === teamId)?.players ?? []).map((p) => p.player.id);
+    const next = [...current, ...players.map((p) => p.id).filter((id) => !current.includes(id))];
+    if (next.length !== current.length) await step(run, "squads", () => MatchService.SetSquad(matchId, teamId, next));
+  }
+}
+
+export interface SaveArgs {
+  run: Run;
+  matchId: string | null;
+  draft: SheetDraft;
+  dirt: Dirt;
+  squads: Q.SquadView[];
+  /** Called as soon as a new match exists, before the rest is saved. */
+  onCreated?: (id: string) => void;
+}
+
+/** saveSheet returns the match id, or the first failure. */
+export async function saveSheet({ run, matchId, draft, dirt, squads, onCreated }: SaveArgs): Promise<{ id: string | null; failure: SaveFailure | null }> {
+  let id = matchId;
+  try {
+    if (!id) {
+      await step(run, "header", async () => {
+        id = await MatchService.Create(draft.header);
+      });
+      onCreated?.(id!);
+    } else if (dirt.header) {
+      const mid = id;
+      await step(run, "header", () => MatchService.UpdateHeader(mid, draft.header));
+    }
+    const mid = id!;
+
+    const motmTeam = draft.result.player_of_match_id ? findTeamOf(draft, draft.result.player_of_match_id) : null;
+    await ensureSquads(run, mid, draft, squads, motmTeam && draft.result.player_of_match_id ? { teamId: motmTeam, playerId: draft.result.player_of_match_id } : null);
+
+    for (const i of [0, 1] as const) {
+      const inn = draft.innings[i];
+      const parts = dirt.innings[i];
+      const k = (p: string) => `inn${i}.${p}`;
+      if (!inn.id && !inningsHasContent(inn)) continue;
+      if (!inn.id && !inn.battingTeamId) continue;
+
+      let inningsId = inn.id;
+      const created = !inningsId;
+      if (created) {
+        await step(run, k("meta"), async () => {
+          inningsId = await InningsService.Create(mid, inningsMetaInput(inn));
+        });
+      } else if (parts.has("meta")) {
+        await step(run, k("meta"), () => InningsService.Update(inningsId, inningsMetaInput(inn)));
+      }
+      if (parts.has("extras") || (created && Object.values(inn.extras).some((v) => v.trim()))) {
+        await step(run, k("extras"), () => InningsService.SetExtras(inningsId, extrasInput(inn)));
+      }
+      const bat = battingInput(inn);
+      if (parts.has("batting") || (created && bat.entries.length)) {
+        await step(run, k("batting"), () => InningsService.ReplaceBatting(inningsId, bat.entries), bat.rows);
+      }
+      const bowl = bowlingInput(inn);
+      if (parts.has("bowling") || (created && bowl.entries.length)) {
+        await step(run, k("bowling"), () => InningsService.ReplaceBowling(inningsId, bowl.entries), bowl.rows);
+      }
+      // FOW points at batting entries, which may have new ids after a batting save.
+      if (parts.has("fow") || parts.has("batting") || created) {
+        let byPos = new Map<number, string>();
+        await step(run, k("fow"), async () => {
+          const iv = await InningsService.Summary(inningsId);
+          byPos = new Map((iv?.batting ?? []).map((b) => [b.batting_position, b.id]));
+        });
+        const fow = fowInput(inn, byPos);
+        if (parts.has("fow") || fow.entries.length) {
+          await step(run, k("fow"), () => InningsService.ReplaceFallOfWickets(inningsId, fow.entries), fow.rows);
+        }
+      }
+      const tm = teamMilestonesInput(inn);
+      if (parts.has("teamMilestones") || (created && tm.length)) {
+        await step(run, k("teamMilestones"), () => InningsService.ReplaceTeamMilestones(inningsId, tm));
+      }
+    }
+
+    if (dirt.officials) await step(run, "officials", () => MatchService.SetOfficials(mid, draft.officials));
+    if (dirt.result) await step(run, "result", () => MatchService.SetResult(mid, draft.result));
+    return { id: mid, failure: null };
+  } catch (e) {
+    if (e instanceof Stop) return { id, failure: e.failure };
+    return { id, failure: { key: "header", error: toAppError(e) } };
+  }
+}
+
+/** findTeamOf says which side a player appears for on the sheet. */
+function findTeamOf(d: SheetDraft, playerId: string): string | null {
+  for (const [teamId, players] of playersNeeded(d)) if (players.some((p) => p.id === playerId)) return teamId;
+  return null;
+}

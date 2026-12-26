@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 const statusStyle: Record<string, { cls: string; icon: typeof CircleDot }> = {
   draft: { cls: "bg-muted text-muted-foreground", icon: CircleDashed },
-  in_progress: { cls: "bg-chart-4/15 text-chart-4 dark:text-chart-4", icon: CircleDot },
+  in_progress: { cls: "bg-chart-3/15 text-chart-3", icon: CircleDot },
   completed: { cls: "bg-success/15 text-success", icon: CheckCircle2 },
   finalized: { cls: "bg-primary/10 text-primary", icon: Lock },
 };
@@ -24,7 +24,7 @@ export function MatchStatus({ status }: { status: string }) {
 
 const syncStyle: Record<string, { label: string; cls: string; icon: typeof CircleDot }> = {
   pending: { label: "Not synced", cls: "text-warning", icon: CloudUpload },
-  in_flight: { label: "Sending", cls: "text-chart-4", icon: CloudUpload },
+  in_flight: { label: "Sending", cls: "text-chart-3", icon: CloudUpload },
   conflict: { label: "Awaiting review", cls: "text-warning", icon: TriangleAlert },
   rejected: { label: "Rejected", cls: "text-destructive", icon: XCircle },
 };

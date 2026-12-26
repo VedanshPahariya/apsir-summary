@@ -13,3 +13,6 @@ build/android/gen/# local
 /scratch
 build/android/.gradle/
 build/android/build/
+
+# built app in the repo root; wails3 task build writes bin/upca.exe
+/*.exe

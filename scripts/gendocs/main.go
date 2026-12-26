@@ -190,9 +190,9 @@ func formulasDoc() []byte {
 		len(formulas.Catalogue), set.ID, set.Status)
 	b.WriteString("**For the owner:** fill in *Owner's formula*, *Null rule*, *Rounding* and at least three *Worked examples* calculated by hand for each row. ")
 	b.WriteString("They become set `owner_v1` and golden test vectors (Section 8.6). The same change must be confirmed by the backend team.\n\n")
-	fmt.Fprintf(&b, "Set parameters: %d decimal places, %s rounding; fifty from %d, hundred from %d; duration tolerance %d min; %d balls per over.\n\n",
+	fmt.Fprintf(&b, "Set parameters: %d decimal places, %s rounding; fifty from %d, hundred from %d; duration tolerance %d min; %d balls per over; all out at %d wickets.\n\n",
 		set.Params.DecimalPlaces, strings.ReplaceAll(string(set.Params.Rounding), "_", " "), set.Params.FiftyThreshold, set.Params.HundredThreshold,
-		set.Params.DurationToleranceMinutes, set.Params.BallsPerOver)
+		set.Params.DurationToleranceMinutes, set.Params.BallsPerOver, set.Params.AllOutWickets)
 	b.WriteString("| ID | Description | Provisional (`be_v1`) | Owner's formula | Null rule | Rounding | Worked examples | Status |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, e := range formulas.Catalogue {
 		rounding := "—"

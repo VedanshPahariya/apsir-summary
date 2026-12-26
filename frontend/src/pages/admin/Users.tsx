@@ -41,8 +41,8 @@ export default function Users() {
         id: "status",
         cell: ({ row }) =>
           row.original.is_active ? (
-            <span className="flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
-              <UserCheck className="size-3.5" /> Active{row.original.must_change_password ? " · must change password" : ""}
+            <span className="flex items-center gap-1 text-xs text-success">
+              <UserCheck className="size-3.5" /> Active{row.original.must_change_password ? ", must change password" : ""}
             </span>
           ) : (
             <span className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -175,7 +175,7 @@ function UserSheet({ id, onClose }: { id: string; onClose: () => void }) {
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
         <SheetHeader>
           <SheetTitle>{user?.name ?? "User"}</SheetTitle>
-          <SheetDescription>{user ? `@${user.username ?? ""} · ${user.phone ?? ""}` : ""}</SheetDescription>
+          <SheetDescription>{user ? [`@${user.username ?? ""}`, user.phone].filter(Boolean).join(", ") : ""}</SheetDescription>
         </SheetHeader>
         <div className="space-y-5 px-4 pb-6">
           {u.isLoading && <LoadingBlock rows={4} />}
