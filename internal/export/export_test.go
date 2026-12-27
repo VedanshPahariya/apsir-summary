@@ -197,10 +197,10 @@ func TestD11T2S1_ScorecardPDFContainsTheCard(t *testing.T) {
 		t.Fatal("not a PDF")
 	}
 	text := pdfText(t, b)
-	for _, want := range []string{"UTTAR PRADESH CRICKET ASSOCIATION", "Kanpur", "Lucknow", "Innings 1", "Innings 2", "Batting", "Bowling",
+	for _, want := range []string{"UTTAR PRADESH CRICKET ASSOCIATION", "Kanpur", "Lucknow", "1st innings", "2nd innings", "Batting", "Bowlers",
 		"Fall of wickets", "OG Bat", "Bowling Extras & Other Dismissals", "Totals", "Grand total", "155", "156", "Run rate", "7.75",
-		"Batter milestones", "Team milestones", "Man of the match", "Umpire 1", "Scorer", "be_v1 (provisional)", "Page 1 of",
-		"COMPLETED", "Contains changes not yet synced", "In 19.2 overs, for 6 wickets"} {
+		"Batter milestones", "Team milestones", "Man of the match", "Umpire 1", "Scorer", "be_v1 (provisional)", "Page 1 of 1",
+		"COMPLETED", "Contains changes not yet synced", "19.2 overs", "6 wkts", "OG Bat", "Match summary sheet", "Closed: target reached"} {
 		if !strings.Contains(strings.ToUpper(text), strings.ToUpper(want)) {
 			t.Errorf("scorecard PDF lacks %q", want)
 		}
