@@ -4,10 +4,10 @@ import { Button } from "@/components/ui/button";
 import { cellError } from "../grid";
 import { errorFor } from "@/components/common/field";
 import { SimpleSelect } from "@/components/common/select";
-import type { Q } from "@/lib/api";
+import { PlayerService, type Q } from "@/lib/api";
 import { useReference } from "@/lib/refdata";
 import { cn } from "@/lib/utils";
-import { BAT_ROWS, blankBat, blankBowl, type BatRow, type BowlRow, type InningsDraft, type MB, type PickedPlayer, TEAM_MILESTONES } from "./draft";
+import { BAT_ROWS, blankBat, blankBowl, type BatRow, type BowlRow, type InningsDraft, type MB, milestoneColumns, milestoneOpen, type PickedPlayer, TEAM_MILESTONES } from "./draft";
 import { PlayerCell } from "./PlayerCell";
 import type { SaveFailure } from "./save";
 import { Computed, LineField, LineInput, lineControl, NumCell, SelectCell } from "./ui";
@@ -22,6 +22,9 @@ export interface InningsBlockProps {
   battingTeamName: string;
   bowlingTeamId: string;
   bowlingTeamName: string;
+  /** Everyone the sheet names for each side, in either innings: offered first. */
+  battingSide: PickedPlayer[];
+  bowlingSide: PickedPlayer[];
   /** Go's saved view of this innings, for the computed figures. */
   view?: Q.InningsView;
   stale: boolean;
@@ -55,8 +58,7 @@ export function InningsBlock(p: InningsBlockProps) {
   const metaErr = k("meta")?.error;
   const setMeta = <K extends keyof InningsDraft["meta"]>(key: K, v: InningsDraft["meta"][K]) => onChange((x) => ({ ...x, meta: { ...x.meta, [key]: v } }));
   const setExtra = (key: keyof InningsDraft["extras"], v: string) => onChange((x) => ({ ...x, extras: { ...x.extras, [key]: v } }));
-  const batSheetPlayers = uniquePlayers([...inn.batting.map((r) => r.player), inn.meta.captain, inn.meta.keeper]);
-  const bowlSheetPlayers = uniquePlayers(inn.bowling.map((r) => r.player));
+  const { battingSide: batSheetPlayers, bowlingSide: bowlSheetPlayers } = p;
   const teamReady = !!inn.battingTeamId && !!bowlingTeamId;
   const messages = ["meta", "extras", "batting", "bowling", "fow", "teamMilestones"].flatMap((s) => looseErrors(k(s)));
 
@@ -238,12 +240,6 @@ export function InningsBlock(p: InningsBlockProps) {
 
 const snake = (s: string) => s.replace(/[A-Z]/g, (m) => "_" + m.toLowerCase());
 
-function uniquePlayers(list: (PickedPlayer | null)[]): PickedPlayer[] {
-  const out: PickedPlayer[] = [];
-  for (const p of list) if (p && !out.some((x) => x.id === p.id)) out.push(p);
-  return out;
-}
-
 function BandTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
     <div className="mb-1 flex items-baseline justify-between gap-2">
@@ -390,6 +386,17 @@ function BowlingTable({ inn, onChange, view, stale, bowlingTeamId, bowlingTeamNa
   bowlSheetPlayers: PickedPlayer[];
 }) {
   const upd = (i: number, patch: Partial<BowlRow>) => onChange((x) => ({ ...x, bowling: x.bowling.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
+
+  /** Choosing a bowler fills in their main bowling type; it stays editable,
+   *  and a type the scorer picks meanwhile is kept. */
+  async function chooseBowler(i: number, player: PickedPlayer | null) {
+    if (player && player.id === inn.bowling[i]?.player?.id) return;
+    upd(i, { player, type: "" });
+    if (!player) return;
+    const type = await PlayerService.Get(player.id).then((d) => d?.bowling_types?.[0]?.id, () => undefined);
+    if (!type || !bowlingTypes.some((t) => t.id === type && t.is_active)) return;
+    onChange((x) => ({ ...x, bowling: x.bowling.map((r, j) => (j === i && r.player?.id === player.id && !r.type ? { ...r, type } : r)) }));
+  }
   const used = new Set(inn.bowling.map((r) => r.player?.id).filter(Boolean));
   const keys = ["overs", "maidens", "runs", "wickets", "wides", "noBalls"] as const;
   const goField: Record<(typeof keys)[number], string> = { overs: "overs", maidens: "maidens", runs: "runs_conceded", wickets: "wickets", wides: "wides", noBalls: "no_balls" };
@@ -436,7 +443,7 @@ function BowlingTable({ inn, onChange, view, stale, bowlingTeamId, bowlingTeamNa
                       teamId={bowlingTeamId}
                       teamName={bowlingTeamName}
                       value={r.player}
-                      onChange={(v) => upd(i, { player: v })}
+                      onChange={(v) => void chooseBowler(i, v)}
                       sheetPlayers={bowlSheetPlayers.filter((p) => !used.has(p.id) || p.id === r.player?.id)}
                       disabled={disabled}
                       invalid={!!e("player_id")}
@@ -515,73 +522,78 @@ function BowlingTable({ inn, onChange, view, stale, bowlingTeamId, bowlingTeamNa
 
 // ── Lower band ─────────────────────────────────────────────────────────
 
-/** BatterMilestones lists, as on the card, each batter who reached 50, with
- *  the minutes and balls taken to 50 and to 100. */
+/** BatterMilestones lists each batter who reached 50, with the minutes and
+ *  balls taken to 50 and 100, as on the card, and to 150, 200… when reached. */
 function BatterMilestones({ inn, onChange, disabled, failure }: { inn: InningsDraft; onChange: InningsBlockProps["onChange"]; disabled?: boolean; failure?: SaveFailure }) {
-  const has = (m: MB) => !!(m.minutes || m.balls);
-  const rows = inn.batting
-    .map((r, i) => ({ r, i }))
-    .filter(({ r }) => r.player && ((Number(r.runs) || 0) >= 50 || has(r.m50) || has(r.m100)));
-  const upd = (i: number, which: "m50" | "m100", key: keyof MB, v: string) =>
-    onChange((x) => ({ ...x, batting: x.batting.map((r, j) => (j === i ? { ...r, [which]: { ...r[which], [key]: v } } : r)) }));
+  const marks = milestoneColumns(inn.batting);
+  const rows = inn.batting.map((r, i) => ({ r, i })).filter(({ r }) => r.player && marks.some((m) => milestoneOpen(r, m)));
+  const upd = (i: number, runs: number, key: keyof MB, v: string) =>
+    onChange((x) => ({
+      ...x,
+      batting: x.batting.map((r, j) => (j === i ? { ...r, milestones: { ...r.milestones, [runs]: { ...(r.milestones[runs] ?? { minutes: "", balls: "" }), [key]: v } } } : r)),
+    }));
+  const errorFields = marks.flatMap((_, n) => ["milestone_runs", "minutes", "balls"].map((f) => `milestones.${n}.${f}`));
   return (
-    <div>
+    <div className="min-w-0">
       <BandTitle>Batter milestones</BandTitle>
-      <table className="sheet-grid">
-        <colgroup>
-          <col />
-          <col className="w-14" />
-          <col className="w-14" />
-          <col className="w-14" />
-          <col className="w-14" />
-        </colgroup>
-        <thead>
-          <tr>
-            <th rowSpan={2}>Batter</th>
-            <th colSpan={2} className="text-center!">
-              50
-            </th>
-            <th colSpan={2} className="text-center!">
-              100
-            </th>
-          </tr>
-          <tr>
-            <th className="num">Min</th>
-            <th className="num">Balls</th>
-            <th className="num">Min</th>
-            <th className="num">Balls</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.length === 0 && (
+      <div className="overflow-x-auto">
+        <table className="sheet-grid" style={{ minWidth: `${8 + marks.length * 7}rem` }}>
+          <colgroup>
+            <col />
+            {marks.map((m) => [<col key={m + "m"} className="w-14" />, <col key={m + "b"} className="w-14" />])}
+          </colgroup>
+          <thead>
             <tr>
-              <td colSpan={5} className="px-2 text-sm text-muted-foreground">
-                Batters who score 50 or more appear here.
-              </td>
+              <th rowSpan={2}>Batter</th>
+              {marks.map((m) => (
+                <th key={m} colSpan={2} className="text-center!">
+                  {m}
+                </th>
+              ))}
             </tr>
-          )}
-          {rows.map(({ r, i }) => {
-            const err = rowError(failure, i, "milestones.0.minutes", "milestones.0.balls", "milestones.1.minutes", "milestones.1.balls", "milestones.0.milestone_runs", "milestones.1.milestone_runs");
-            return (
-              <tr key={i} title={err}>
-                <td className={cn("truncate px-2 text-sm", err && "text-destructive")}>{r.player?.name}</td>
-                <td>
-                  <NumCell aria-label={`${r.player?.name} 50 minutes`} value={r.m50.minutes} onValue={(v) => upd(i, "m50", "minutes", v)} disabled={disabled} invalid={!!err} />
-                </td>
-                <td>
-                  <NumCell aria-label={`${r.player?.name} 50 balls`} value={r.m50.balls} onValue={(v) => upd(i, "m50", "balls", v)} disabled={disabled} invalid={!!err} />
-                </td>
-                <td>
-                  <NumCell aria-label={`${r.player?.name} 100 minutes`} value={r.m100.minutes} onValue={(v) => upd(i, "m100", "minutes", v)} disabled={disabled || ((Number(r.runs) || 0) < 100 && !has(r.m100))} />
-                </td>
-                <td>
-                  <NumCell aria-label={`${r.player?.name} 100 balls`} value={r.m100.balls} onValue={(v) => upd(i, "m100", "balls", v)} disabled={disabled || ((Number(r.runs) || 0) < 100 && !has(r.m100))} />
+            <tr>
+              {marks.map((m) => [
+                <th key={m + "m"} className="num">
+                  Min
+                </th>,
+                <th key={m + "b"} className="num">
+                  Balls
+                </th>,
+              ])}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={1 + marks.length * 2} className="px-2 text-sm text-muted-foreground">
+                  Batters who score 50 or more appear here.
                 </td>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
+            )}
+            {rows.map(({ r, i }) => {
+              const err = rowError(failure, i, ...errorFields);
+              return (
+                <tr key={i} title={err}>
+                  <td className={cn("truncate px-2 text-sm", err && "text-destructive")}>{r.player?.name}</td>
+                  {marks.flatMap((m) =>
+                    (["minutes", "balls"] as const).map((key) => (
+                      <td key={`${m}${key}`}>
+                        <NumCell
+                          aria-label={`${r.player?.name} ${m} ${key}`}
+                          value={r.milestones[m]?.[key] ?? ""}
+                          onValue={(v) => upd(i, m, key, v)}
+                          disabled={disabled || !milestoneOpen(r, m)}
+                          invalid={!!err && milestoneOpen(r, m)}
+                        />
+                      </td>
+                    )),
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

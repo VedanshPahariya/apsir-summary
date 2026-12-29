@@ -28,10 +28,8 @@ export interface BatRow {
   balls: string;
   fours: string;
   sixes: string;
-  m50: MB;
-  m100: MB;
-  /** 150, 200… milestones are kept as they are; the paper card has no cells for them. */
-  moreMilestones: C.MilestoneInput[];
+  /** Minutes and balls to each milestone, keyed by runs: 50, 100, 150, 200… */
+  milestones: Record<number, MB>;
 }
 
 export interface BowlRow {
@@ -94,7 +92,7 @@ const blankMB = (): MB => ({ minutes: "", balls: "" });
 
 export const blankBat = (): BatRow => ({
   id: "", player: null, how: "", fielder: null, fielderName: "", bowler: null, runs: "", minutes: "", balls: "", fours: "", sixes: "",
-  m50: blankMB(), m100: blankMB(), moreMilestones: [],
+  milestones: {},
 });
 
 export const blankBowl = (): BowlRow => ({ id: "", player: null, type: "", overs: "", maidens: "", runs: "", wickets: "", wides: "", noBalls: "" });
@@ -147,9 +145,29 @@ export function blankSheet(): SheetDraft {
   };
 }
 
-function milestone(b: Q.BattingView, runs: number): MB {
-  const m = (b.milestones ?? []).find((x) => x.milestone_runs === runs);
-  return m ? { minutes: str(m.minutes), balls: str(m.balls) } : blankMB();
+// ── Batter milestones ──────────────────────────────────────────────────
+
+const hasMB = (m: MB | undefined) => !!m && !!(m.minutes.trim() || m.balls.trim());
+const milestoneKeys = (r: BatRow) => Object.keys(r.milestones).map(Number).filter((k) => hasMB(r.milestones[k])).sort((a, b) => a - b);
+
+/** Highest column opened from typed runs, so a slip like 1500 does not open
+ *  thirty columns. Milestones already entered are always shown. */
+const MAX_MILESTONE = 500;
+
+/** milestoneOpen is true when the batter reached this many runs, or when
+ *  something is already written there (so it can be corrected or cleared). */
+export const milestoneOpen = (r: BatRow, runs: number) => (num(r.runs) ?? 0) >= runs || hasMB(r.milestones[runs]);
+
+/** milestoneColumns always has 50 and 100, as on the paper card, and adds
+ *  150, 200… once a batter reaches them. */
+export function milestoneColumns(rows: BatRow[]): number[] {
+  const out = new Set([50, 100]);
+  for (const r of rows) {
+    if (!r.player) continue;
+    for (let m = 150; m <= Math.min(num(r.runs) ?? 0, MAX_MILESTONE); m += 50) out.add(m);
+    for (const k of milestoneKeys(r)) out.add(k);
+  }
+  return [...out].sort((a, b) => a - b);
 }
 
 function inningsFrom(iv: Q.InningsView): InningsDraft {
@@ -157,8 +175,7 @@ function inningsFrom(iv: Q.InningsView): InningsDraft {
     id: b.id, player: ref(b.player), how: b.how_out?.id ?? "", fielder: ref(b.fielder), fielderName: b.fielder ? "" : (b.fielder_name ?? ""),
     bowler: ref(b.bowler), runs: b.did_not_bat ? "" : str(b.runs), minutes: str(b.minutes), balls: str(b.balls),
     fours: b.did_not_bat || !b.fours ? "" : str(b.fours), sixes: b.did_not_bat || !b.sixes ? "" : str(b.sixes),
-    m50: milestone(b, 50), m100: milestone(b, 100),
-    moreMilestones: (b.milestones ?? []).filter((m) => m.milestone_runs > 100).map((m) => ({ milestone_runs: m.milestone_runs, minutes: m.minutes ?? null, balls: m.balls ?? null })),
+    milestones: Object.fromEntries((b.milestones ?? []).map((m) => [m.milestone_runs, { minutes: str(m.minutes), balls: str(m.balls) }])),
   }));
   const bowling = (iv.bowling ?? []).map<BowlRow>((b) => ({
     id: b.id, player: ref(b.player), type: b.bowling_type?.id ?? "", overs: b.overs.overs, maidens: str(b.maidens), runs: str(b.runs_conceded),
@@ -205,7 +222,7 @@ export function fromScorecard(sc: Q.Scorecard): SheetDraft {
   return {
     header,
     innings: [
-      i1 ? inningsFrom(i1) : blankInnings(1, first),
+      i1 ? inningsFrom(i1) : withStart(blankInnings(1, first), header.match_time ?? ""),
       i2 ? inningsFrom(i2) : blankInnings(2, otherTeam(header, first)),
     ],
     officials: { umpire_1_id: m.umpire_1?.id ?? null, umpire_2_id: m.umpire_2?.id ?? null, referee_id: m.referee?.id ?? null, scorer_id: m.scorer?.id ?? null },
@@ -239,7 +256,7 @@ export function battingInput(inn: InningsDraft): Indexed<C.BattingEntryInput> {
   inn.batting.forEach((r, i) => {
     if (!batRowUsed(r) || !r.player) return;
     rows.push(i);
-    const milestones = [mbInput(50, r.m50), mbInput(100, r.m100), ...r.moreMilestones].filter((m): m is C.MilestoneInput => m !== null);
+    const milestones = milestoneKeys(r).map((k) => mbInput(k, r.milestones[k])).filter((m): m is C.MilestoneInput => m !== null);
     entries.push({
       id: r.id || undefined, batting_position: entries.length + 1, player_id: r.player.id, dismissal_type_id: r.how || null,
       fielder_player_id: r.fielder?.id ?? null, fielder_name: r.fielder ? null : r.fielderName.trim() || null, bowler_player_id: r.bowler?.id ?? null,
@@ -299,22 +316,38 @@ export function extrasInput(inn: InningsDraft): C.ExtrasInput {
   return { byes: nz(e.byes), leg_byes: nz(e.legByes), wides: nz(e.wides), no_balls: nz(e.noBalls), penalty_runs: nz(e.penalty) };
 }
 
-/** inningsHasContent is true once anything is written in the innings. */
-export function inningsHasContent(inn: InningsDraft): boolean {
+const withStart = (inn: InningsDraft, startedAt: string): InningsDraft => ({ ...inn, meta: { ...inn.meta, startedAt } });
+
+/** followMatchTime copies a new match time into the first innings' start
+ *  while that is blank or still the old match time. Once the scorer gives
+ *  the innings its own start it is left alone, and the innings never
+ *  changes the match time. */
+export function followMatchTime(first: InningsDraft, before: string | null | undefined, after: string | null | undefined): InningsDraft {
+  const was = before ?? "";
+  const now = after ?? "";
+  if (was === now || (first.meta.startedAt && first.meta.startedAt !== was)) return first;
+  return withStart(first, now);
+}
+
+/** inningsHasContent is true once anything is written in the innings. The
+ *  first innings' start does not count while it only repeats the match time:
+ *  filling in the match details must not start the innings. */
+export function inningsHasContent(inn: InningsDraft, matchTime?: string | null): boolean {
   const m = inn.meta;
+  const ownStart = m.startedAt && !(inn.number === 1 && m.startedAt === matchTime);
   return (
     inn.batting.some(batRowUsed) || inn.bowling.some(bowlRowUsed) || inn.fow.some(fowUsed) ||
-    !!(m.startedAt || m.finishedAt || m.captain || m.keeper || m.overs || m.wickets || m.duration || m.comments) ||
+    !!(ownStart || m.finishedAt || m.captain || m.keeper || m.overs || m.wickets || m.duration || m.comments) ||
     Object.values(inn.extras).some((v) => v.trim() !== "") || inn.teamMilestones.some((t) => t.minutes || t.balls)
   );
 }
 
 /** inningsMetaInput fills in a sensible status: a finish time closes the
  *  innings, any entry starts it. The scorer can still choose one. */
-export function inningsMetaInput(inn: InningsDraft): C.InningsInput {
+export function inningsMetaInput(inn: InningsDraft, matchTime?: string | null): C.InningsInput {
   const m = inn.meta;
   let status = m.status || "not_started";
-  if (status === "not_started" && inningsHasContent(inn)) status = "in_progress";
+  if (status === "not_started" && inningsHasContent(inn, matchTime)) status = "in_progress";
   if (status === "in_progress" && m.finishedAt) status = "closed";
   return {
     innings_number: inn.number, batting_team_id: inn.battingTeamId, started_at: m.startedAt || null, finished_at: m.finishedAt || null,
@@ -337,7 +370,7 @@ export function playersNeeded(d: SheetDraft, extra: { teamId: string; player: Pi
     out.set(teamId, list);
   };
   for (const inn of d.innings) {
-    if (!inningsHasContent(inn)) continue;
+    if (!inningsHasContent(inn, d.header.match_time)) continue;
     const bat = inn.battingTeamId;
     const bowl = otherTeam(d.header, bat);
     add(bat, inn.meta.captain);
@@ -351,6 +384,19 @@ export function playersNeeded(d: SheetDraft, extra: { teamId: string; player: Pi
   }
   for (const e of extra) add(e.teamId, e.player);
   return out;
+}
+
+export type TeamConflict = "none" | "other-roster" | "other-side";
+
+/** teamConflict says whether a player may be named for a side: "other-side"
+ *  when they already play for the opponents in this match (one side per
+ *  match, in the app and on the server), "other-roster" when they are only
+ *  on the opponents' team list. A player already named for this side was
+ *  accepted before and is not questioned again. */
+export function teamConflict(playerId: string, named: { own: Iterable<string>; other: Iterable<string>; otherRoster: Iterable<string> }): TeamConflict {
+  if (new Set(named.other).has(playerId)) return "other-side";
+  if (new Set(named.own).has(playerId)) return "none";
+  return new Set(named.otherRoster).has(playerId) ? "other-roster" : "none";
 }
 
 // ── Dirty tracking ─────────────────────────────────────────────────────

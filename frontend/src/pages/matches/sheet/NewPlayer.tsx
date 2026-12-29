@@ -77,6 +77,18 @@ function NewPlayerDialog({ req, onDone }: { req: Req | null; onDone: (p: PickedP
       .catch(() => {});
   }, [req]);
 
+  // A team can still point at a district or zone that is no longer offered
+  // (a retired placeholder, say): leave the field for the scorer to choose.
+  useEffect(() => {
+    const d = ref.data;
+    if (!d) return;
+    setF((x) => {
+      const badDistrict = !!x.district_id && !d.districts?.some((o) => o.id === x.district_id);
+      const badZone = !!x.zone_id && !d.zones?.some((o) => o.id === x.zone_id);
+      return badDistrict || badZone ? { ...x, district_id: badDistrict ? "" : x.district_id, zone_id: badZone ? null : x.zone_id } : x;
+    });
+  }, [ref.data, f.district_id, f.zone_id]);
+
   const type = ref.data?.player_types?.find((t) => t.id === f.player_type_id);
   const needsStyle = type?.flags?.requires_batting_style === true;
   const needsBowling = type?.flags?.requires_bowling_type === true;

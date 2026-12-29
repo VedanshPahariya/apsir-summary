@@ -91,17 +91,17 @@ export async function saveSheet({ run, matchId, draft, dirt, squads, onCreated }
       const inn = draft.innings[i];
       const parts = dirt.innings[i];
       const k = (p: string) => `inn${i}.${p}`;
-      if (!inn.id && !inningsHasContent(inn)) continue;
+      if (!inn.id && !inningsHasContent(inn, draft.header.match_time)) continue;
       if (!inn.id && !inn.battingTeamId) continue;
 
       let inningsId = inn.id;
       const created = !inningsId;
       if (created) {
         await step(run, k("meta"), async () => {
-          inningsId = await InningsService.Create(mid, inningsMetaInput(inn));
+          inningsId = await InningsService.Create(mid, inningsMetaInput(inn, draft.header.match_time));
         });
       } else if (parts.has("meta")) {
-        await step(run, k("meta"), () => InningsService.Update(inningsId, inningsMetaInput(inn)));
+        await step(run, k("meta"), () => InningsService.Update(inningsId, inningsMetaInput(inn, draft.header.match_time)));
       }
       if (parts.has("extras") || (created && Object.values(inn.extras).some((v) => v.trim()))) {
         await step(run, k("extras"), () => InningsService.SetExtras(inningsId, extrasInput(inn)));
