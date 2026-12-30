@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { defaultFilter } from "cmdk";
 import { Check, ChevronsUpDown, Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -21,12 +22,37 @@ export interface ComboboxProps {
   id?: string;
 }
 
-/** Combobox is a searchable select for long lists (teams, players, venues). */
-export function Combobox({ options, value, onChange, placeholder, allLabel, className, disabled, invalid, id }: ComboboxProps) {
+const ADD = "__add__";
+
+/** Ranks options containing the typed text, best first, with the Add entry
+ *  always last: Enter takes a listed option before it adds a new one. */
+function addableFilter(value: string, search: string): number {
+  if (value === ADD) return 0.001;
+  const label = normalizeExactName(value.slice(0, value.lastIndexOf(" ")));
+  const at = label.indexOf(normalizeExactName(search));
+  return at < 0 ? 0 : at === 0 ? 1 : 0.5;
+}
+
+/**
+ * Combobox is a searchable select for long lists (teams, players, venues).
+ * With onAdd it also offers "Add “…”" for a typed name not in the list. That
+ * is always an explicit choice; closing the list never adds anything
+ * (CreatableCombobox does).
+ */
+export function Combobox({
+  options, value, onChange, placeholder, allLabel, className, disabled, invalid, id, onAdd, emptyText = "No match.",
+}: ComboboxProps & { onAdd?: (name: string) => void; emptyText?: string }) {
   const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
   const selected = options.find((o) => o.value === value);
+  const typed = displayName(text);
+  const canAdd = !!onAdd && typed !== "" && !options.some((o) => normalizeExactName(o.label) === normalizeExactName(typed));
+  const toggle = (o: boolean) => {
+    setOpen(o);
+    if (!o) setText("");
+  };
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={toggle}>
       <PopoverTrigger asChild>
         <Button
           id={id}
@@ -53,17 +79,17 @@ export function Combobox({ options, value, onChange, placeholder, allLabel, clas
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[--radix-popover-trigger-width] max-w-[calc(100vw-2rem)] min-w-56 p-0" align="start">
-        <Command>
-          <CommandInput placeholder="Search…" />
+        <Command filter={onAdd ? addableFilter : defaultFilter}>
+          <CommandInput placeholder={onAdd ? "Type to search or add…" : "Search…"} value={text} onValueChange={setText} />
           <CommandList>
-            <CommandEmpty>No match.</CommandEmpty>
+            <CommandEmpty>{emptyText}</CommandEmpty>
             <CommandGroup>
               {allLabel && (
                 <CommandItem
                   value={"__all " + allLabel}
                   onSelect={() => {
                     onChange(null);
-                    setOpen(false);
+                    toggle(false);
                   }}
                 >
                   <Check className={cn("size-4", value ? "opacity-0" : "opacity-100")} />
@@ -76,7 +102,7 @@ export function Combobox({ options, value, onChange, placeholder, allLabel, clas
                   value={o.label + " " + (o.hint ?? "") + " " + o.value}
                   onSelect={() => {
                     onChange(o.value);
-                    setOpen(false);
+                    toggle(false);
                   }}
                 >
                   <Check className={cn("size-4", value === o.value ? "opacity-100" : "opacity-0")} />
@@ -84,6 +110,18 @@ export function Combobox({ options, value, onChange, placeholder, allLabel, clas
                   {o.hint && <span className="ml-auto text-xs text-muted-foreground">{o.hint}</span>}
                 </CommandItem>
               ))}
+              {canAdd && (
+                <CommandItem
+                  value={ADD}
+                  onSelect={() => {
+                    toggle(false);
+                    onAdd(typed);
+                  }}
+                >
+                  <Plus className="size-4" />
+                  <span className="truncate">Add “{typed}”</span>
+                </CommandItem>
+              )}
             </CommandGroup>
           </CommandList>
         </Command>

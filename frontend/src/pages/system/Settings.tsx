@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { DatabaseBackup, FolderOpen, HardDriveDownload, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
+import { UpcaLogo } from "@/components/brand";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -132,7 +133,7 @@ export default function Settings() {
             <CardTitle className="text-base">About</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
-            <Row label="App" value="UPCA Cricket Summary by AP Sir" />
+            <Row label="App" value={<span className="flex items-center gap-2"><UpcaLogo className="size-8" /> UPCA Cricket Summary by AP Sir</span>} />
             <Row label="Version" value={version.data?.version ?? "—"} />
             <Row label="Formula set" value={<span>{version.data?.formula_set} <Badge variant="outline">provisional</Badge></span>} />
             <Row label="Signed in as" value={session?.name || session?.username || "—"} />

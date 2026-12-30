@@ -5,7 +5,7 @@ Copied from the build prompt §1.3. Non-blocking; defaults in brackets.
 - **Q-D1 Formulas.** Every formula in Section 8 awaits the owner. [Provisional set `be_v1` from BE §9.4 and §9.9; 2 decimal places, round half away from zero.]
 - **Q-D2 UI design and flow.** [Developer console only, Section 12.]
 - **Q-D3 Name script.** Will player, team or ground names be written in Devanagari? [No. PDF embeds Noto Sans for Latin text.]
-- **Q-D4 Logo.** The official UPCA logo file and permission to use it. [Text placeholder; never an imitation of the logo.]
+- **Q-D4 Logo.** Answered 2026-12-30: the owner supplied the logo (445 × 433 px). A larger PNG (1024 px or more) would make the biggest icon sizes sharper; run `go run ./scripts/setlogo <file>`.
 - **Q-D5 Code signing.** Is a Windows code-signing certificate available? [Unsigned builds; the signing step is skipped when no certificate is configured.]
 - **Q-D6 Updates.** How does a user get a new version after a 426? [No auto-update in v1; show the server's message.]
 - **Q-D7 Encryption at rest.** [No. Windows account security and BitLocker are relied on.]

@@ -9,7 +9,7 @@ export function Splash() {
   const pct = last?.progress ?? 5;
   return (
     <div className="flex h-full flex-col items-center justify-center gap-6 bg-sidebar text-sidebar-foreground">
-      <BrandMark className="size-16" />
+      <BrandMark className="size-32 rounded-2xl p-2" />
       <div className="text-center">
         <h1 className="text-2xl font-semibold tracking-tight text-white">UPCA Cricket Summary</h1>
         <p className="mt-1 text-sm opacity-70">Uttar Pradesh Cricket Association</p>

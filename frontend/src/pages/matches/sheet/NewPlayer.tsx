@@ -3,7 +3,7 @@ import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Combobox } from "@/components/common/combobox";
+import { DistrictSelect } from "@/components/common/district-select";
 import { errorFor, Field, FormError } from "@/components/common/field";
 import { Spinner } from "@/components/common/page";
 import { SimpleSelect } from "@/components/common/select";
@@ -155,7 +155,7 @@ function NewPlayerDialog({ req, onDone }: { req: Req | null; onDone: (p: PickedP
           )}
           <div className="grid grid-cols-2 gap-3">
             <Field label="District" error={errorFor(err, "district_id")} required hint={teamName ? `Filled in from ${teamName} where known` : undefined}>
-              <Combobox options={toOptions(ref.data?.districts)} value={f.district_id} onChange={(v) => set("district_id", v ?? "")} placeholder="Choose district" invalid={!!errorFor(err, "district_id")} />
+              <DistrictSelect options={toOptions(ref.data?.districts)} value={f.district_id} onChange={(v) => set("district_id", v ?? "")} invalid={!!errorFor(err, "district_id")} />
             </Field>
             <Field label="Zone" error={errorFor(err, "zone_id")}>
               <SimpleSelect options={toOptions(ref.data?.zones)} value={f.zone_id} onChange={(v) => set("zone_id", v)} placeholder="No zone" noneLabel="No zone" />

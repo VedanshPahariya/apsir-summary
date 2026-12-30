@@ -68,4 +68,4 @@ After changing a binding: `wails3 generate bindings -clean=true -ts -i` and `go 
 
 - Cricket formulas: fill in `docs/FORMULAS.md` (all rows are provisional copies of the backend's).
 - UI design and screen flow (phases D16+).
-- See `docs/OPEN_QUESTIONS.md` (logo, code signing, update channel, …).
+- See `docs/OPEN_QUESTIONS.md` (code signing, update channel, …).

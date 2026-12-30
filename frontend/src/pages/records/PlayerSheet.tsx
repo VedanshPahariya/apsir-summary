@@ -3,7 +3,7 @@ import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Combobox } from "@/components/common/combobox";
+import { DistrictSelect } from "@/components/common/district-select";
 import { Confirm } from "@/components/common/confirm";
 import { errorFor, Field, FormError } from "@/components/common/field";
 import { Spinner } from "@/components/common/page";
@@ -70,7 +70,7 @@ export function PlayerSheet({ id, open, onOpenChange }: { id: string | null; ope
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="District" error={errorFor(err, "district_id")} required>
-              <Combobox options={toOptions(ref.data?.districts)} value={f.district_id} onChange={(v) => set("district_id", v ?? "")} placeholder="Choose district" invalid={!!errorFor(err, "district_id")} />
+              <DistrictSelect options={toOptions(ref.data?.districts)} value={f.district_id} onChange={(v) => set("district_id", v ?? "")} invalid={!!errorFor(err, "district_id")} />
             </Field>
             <Field label="Zone" error={errorFor(err, "zone_id")}>
               <SimpleSelect options={toOptions(ref.data?.zones)} value={f.zone_id} onChange={(v) => set("zone_id", v)} placeholder="No zone" noneLabel="No zone" />
