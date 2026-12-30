@@ -329,6 +329,16 @@ func (r Reports) DataQuality(ctx context.Context, f Filters, limit int) ([]Quali
 		if len(sc.Squads) < 2 {
 			is.Incomplete = append(is.Incomplete, "Squads not complete")
 		}
+		tc, err := q.TeamConflicts(ctx, x.id)
+		if err != nil {
+			return nil, fail(err)
+		}
+		for _, n := range tc.WrongSide {
+			is.Incomplete = append(is.Incomplete, "Wrong side: "+n)
+		}
+		for _, n := range tc.BothLists {
+			is.Incomplete = append(is.Incomplete, "On both team lists: "+n)
+		}
 		if sc.Match.Umpire1 == nil || sc.Match.Umpire2 == nil {
 			is.Incomplete = append(is.Incomplete, "Umpires missing")
 		}

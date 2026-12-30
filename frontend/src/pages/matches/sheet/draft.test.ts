@@ -13,6 +13,7 @@ import {
   milestoneColumns,
   milestoneOpen,
   playersNeeded,
+  sideConflicts,
   teamConflict,
   teamMilestonesInput,
   type SheetDraft,
@@ -159,10 +160,34 @@ describe("scoresheet draft", () => {
   });
 
   it("questions a player of the opposing team", () => {
-    const x = { own: ["o1"], other: ["x1"], otherRoster: ["x1", "x2", "o1"] };
+    const x = { own: ["o1"], other: ["x1"], ownRoster: ["o1", "x3"], otherRoster: ["x1", "x2", "x3", "o1"] };
     expect(teamConflict("x1", x)).toBe("other-side");
     expect(teamConflict("x2", x)).toBe("other-roster");
+    expect(teamConflict("x3", x)).toBe("both-rosters");
     expect(teamConflict("o1", x)).toBe("none"); // already accepted for this side
     expect(teamConflict("new", x)).toBe("none");
+  });
+
+  it("finds wrong-side players on the whole sheet when saving", () => {
+    const d = sheet(); // A bats first
+    d.innings[0].batting[0] = { ...d.innings[0].batting[0], player: p("a1"), how: "caught", fielder: p("b2"), bowler: p("b1") };
+    d.innings[0].bowling[0] = { ...d.innings[0].bowling[0], player: p("b1") };
+    const rosters = new Map([[A, ["a1", "both"]], [B, ["b1", "b2", "both"]]]);
+    const ids = (squads = new Map<string, string[]>()) => sideConflicts(d, squads, rosters).map((c) => `${c.player.id}>${c.teamId}`).sort();
+    expect(ids()).toEqual([]);
+    d.innings[0].bowling[1] = { ...d.innings[0].bowling[1], player: p("both") };
+    expect(ids()).toEqual([]); // accepted when picked
+    // The batting side is switched after the players were entered.
+    d.innings[0].battingTeamId = B;
+    d.innings[1].battingTeamId = A;
+    expect(ids()).toEqual([`a1>${B}`, `b1>${A}`, `b2>${A}`]);
+    // One player on both sides of the match, on no team list.
+    d.innings[0].battingTeamId = A;
+    d.innings[1].battingTeamId = B;
+    d.innings[0].bowling[2] = { ...d.innings[0].bowling[2], player: p("a1") };
+    expect(ids()).toEqual([`a1>${A}`]);
+    // Already playing for the other side in the saved match.
+    d.innings[0].bowling[2] = { ...d.innings[0].bowling[2], player: null };
+    expect(ids(new Map([[A, ["b2"]]]))).toEqual([`b2>${B}`]);
   });
 });

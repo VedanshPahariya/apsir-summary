@@ -631,7 +631,7 @@ function Quality({ f }: { f: R.Filters }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">Checks the 500 most recent matches in the filter for warnings, missing parts and unsynced changes.</p>
+        <p className="text-sm text-muted-foreground">Checks the 500 most recent matches in the filter for warnings, missing parts, players on the wrong side and unsynced changes.</p>
         <ExportMenu dataset="data_quality" params={cleanParams({ ...f, limit: 500 })} />
       </div>
       <DataTable columns={cols} data={q.data ?? []} loading={q.isLoading} error={q.error} onRowClick={(r) => nav(`/matches/${r.match_id}`)} empty={<EmptyState title="Nothing needs attention" hint="Every match in this range is complete, adds up and is synced." />} />

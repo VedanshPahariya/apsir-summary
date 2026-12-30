@@ -43,7 +43,7 @@ export interface PlayerCellProps {
  * team's roster and players already on the sheet first, then any other
  * player, and finally "Add … as a new player", which opens the new-player
  * pop-up. Enter picks, Escape restores, arrows move the highlight. A player
- * of the opposing team is questioned before the pick is accepted.
+ * of the opposing team is refused (see TeamCheck).
  */
 export function PlayerCell({ teamId, teamName, value, onChange, sheetPlayers = [], substitute, placeholder, invalid, title, disabled, className, line, r, c, ...rest }: PlayerCellProps) {
   const shown = value?.name ?? substitute?.name ?? "";

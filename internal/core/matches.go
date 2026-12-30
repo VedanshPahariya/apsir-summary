@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/upca/cricketsummary/internal/apperr"
+	"github.com/upca/cricketsummary/internal/query"
 	"github.com/upca/cricketsummary/internal/rules"
 )
 
@@ -233,6 +234,22 @@ func (e *Env) SetSquad(ctx context.Context, matchID, teamID string, playerIDs []
 		byPlayer := map[string]string{}
 		for _, r := range existing {
 			byPlayer[asStr(r["player_id"])] = asStr(r["id"])
+		}
+		// A player the card still names cannot leave the squad: they could
+		// then join the other side of the same match.
+		used, err := w.Rows(query.NamedPlayersSQL+` SELECT DISTINCT n.player_id AS player_id FROM named n WHERE n.team_id = ?2`, matchID, teamID)
+		if err != nil {
+			return err
+		}
+		keep := map[string]bool{}
+		for _, pid := range playerIDs {
+			keep[pid] = true
+		}
+		for _, r := range used {
+			if pid := asStr(r["player_id"]); byPlayer[pid] != "" && !keep[pid] {
+				c.Add("player_ids", "A player on the scorecard cannot leave the squad. Remove them from the card first.")
+				return c.Err()
+			}
 		}
 		entries := make([]sectionEntry, len(playerIDs))
 		for i, pid := range playerIDs {

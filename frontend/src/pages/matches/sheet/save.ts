@@ -12,6 +12,7 @@ import {
   inningsHasContent,
   inningsMetaInput,
   playersNeeded,
+  sideConflicts,
   type SheetDraft,
   teamMilestonesInput,
 } from "./draft";
@@ -59,20 +60,35 @@ async function ensureSquads(run: Run, matchId: string, d: SheetDraft, squads: Q.
   }
 }
 
+/** checkSides stops the save, before anything is written, when the sheet puts
+ *  a player on the wrong side. */
+async function checkSides(run: Run, d: SheetDraft, squads: Q.SquadView[], teamName: (id: string) => string) {
+  const rosters = new Map<string, string[]>();
+  for (const id of [d.header.team_a_id, d.header.team_b_id]) {
+    await step(run, "squads", async () => rosters.set(id, ((await TeamService.Roster(id)) ?? []).map((r) => r.player.id)));
+  }
+  const bad = sideConflicts(d, new Map(squads.map((s) => [s.team.id, (s.players ?? []).map((p) => p.player.id)])), rosters);
+  if (!bad.length) return;
+  const message = `Nothing was saved. ${bad.map((c) => `${c.player.name} plays for ${teamName(c.otherId)} and cannot also play for ${teamName(c.teamId)}.`).join(" ")} Correct the player or the batting side. If a player has changed teams, update both team lists on the Teams page first.`;
+  throw new Stop({ key: "squads", error: { code: "LOCAL_VALIDATION", message, retryable: false, needs_connection: false } });
+}
+
 export interface SaveArgs {
   run: Run;
   matchId: string | null;
   draft: SheetDraft;
   dirt: Dirt;
   squads: Q.SquadView[];
+  teamName: (id: string) => string;
   /** Called as soon as a new match exists, before the rest is saved. */
   onCreated?: (id: string) => void;
 }
 
 /** saveSheet returns the match id, or the first failure. */
-export async function saveSheet({ run, matchId, draft, dirt, squads, onCreated }: SaveArgs): Promise<{ id: string | null; failure: SaveFailure | null }> {
+export async function saveSheet({ run, matchId, draft, dirt, squads, teamName, onCreated }: SaveArgs): Promise<{ id: string | null; failure: SaveFailure | null }> {
   let id = matchId;
   try {
+    await checkSides(run, draft, squads, teamName);
     if (!id) {
       await step(run, "header", async () => {
         id = await MatchService.Create(draft.header);

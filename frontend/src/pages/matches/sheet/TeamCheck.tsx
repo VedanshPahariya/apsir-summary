@@ -25,7 +25,7 @@ const Ctx = createContext<Check>(async () => "ok");
 export const useTeamCheck = () => useContext(Ctx);
 
 interface Req {
-  kind: "other-roster" | "other-side";
+  kind: "both-rosters" | "other-roster" | "other-side";
   player: string;
   own: string;
   other: string;
@@ -34,10 +34,10 @@ interface Req {
 }
 
 /**
- * TeamCheckProvider guards every player cell on the sheet. A player on the
- * opponents' team list needs a clear yes. One who already plays for the
- * opponents in this match cannot play for both sides (the app and the server
- * keep one side per match), so they can only field as a named substitute.
+ * TeamCheckProvider guards every player cell on the sheet. A player who
+ * belongs to the opponents, or already plays for them in this match, cannot be
+ * named for this side; they can only field as a named substitute. A player on
+ * both team lists needs a clear yes.
  */
 export function TeamCheckProvider({ teams, named, squads, children }: {
   teams: { id: string; name: string }[];
@@ -53,13 +53,13 @@ export function TeamCheckProvider({ teams, named, squads, children }: {
     const other = latest.current.teams.find((t) => t.id !== teamId);
     if (!teamId || !other) return "ok";
     // A failed lookup is no reason to block entry; Go still checks on save.
-    const roster = await TeamService.Roster(other.id).catch(() => null);
+    const [roster, ownRoster] = await Promise.all([other.id, teamId].map((id) => TeamService.Roster(id).catch(() => null)));
     const now = latest.current;
     const inMatch = (id: string) => [
       ...(now.named.get(id) ?? []).map((p) => p.id),
       ...(now.squads.find((s) => s.team.id === id)?.players ?? []).map((p) => p.player.id),
     ];
-    const kind = teamConflict(player.id, { own: inMatch(teamId), other: inMatch(other.id), otherRoster: (roster ?? []).map((r) => r.player.id) });
+    const kind = teamConflict(player.id, { own: inMatch(teamId), other: inMatch(other.id), ownRoster: (ownRoster ?? []).map((r) => r.player.id), otherRoster: (roster ?? []).map((r) => r.player.id) });
     if (kind === "none") return "ok";
     const own = now.teams.find((t) => t.id === teamId)?.name || "this team";
     return new Promise((resolve) => setReq({ kind, player: player.name, own, other: other.name || "the other team", canSubstitute, resolve }));
@@ -69,7 +69,7 @@ export function TeamCheckProvider({ teams, named, squads, children }: {
     req?.resolve(a);
     setReq(null);
   };
-  const playing = req?.kind === "other-side";
+  const blocked = req?.kind !== "both-rosters";
 
   return (
     <Ctx.Provider value={check}>
@@ -80,24 +80,26 @@ export function TeamCheckProvider({ teams, named, squads, children }: {
             <AlertDialogHeader>
               <AlertDialogTitle className="flex items-center gap-2 text-destructive">
                 <TriangleAlert className="size-5 shrink-0" aria-hidden />
-                {playing ? `${req.player} is playing for ${req.other}` : `${req.player} belongs to ${req.other}`}
+                {req.kind === "other-side" ? `${req.player} is playing for ${req.other}` : blocked ? `${req.player} belongs to ${req.other}` : `${req.player} is on both team lists`}
               </AlertDialogTitle>
               <AlertDialogDescription>
-                {!playing
-                  ? `You are adding them for ${req.own}. Are you sure this is the right person? If you continue, they also join the ${req.own} team list when you save.`
+                {!blocked
+                  ? `${req.own} and ${req.other} both list this player. Are they playing for ${req.own} in this match?`
+                  : req.kind === "other-roster"
+                    ? `A ${req.other} player cannot play for ${req.own}. Choose another player${req.canSubstitute ? ", or enter them as a substitute fielder" : ""}. If they have moved to ${req.own}, update both team lists on the Teams page first.`
                   : req.canSubstitute
                     ? `They are already in this match for ${req.other}, so they cannot also play for ${req.own}. If they fielded for ${req.own}, enter them as a substitute fielder.`
                     : `They are already in this match for ${req.other}, so they cannot also play for ${req.own}. Choose another player. If ${req.other} is the mistake, correct it there first.`}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>{playing && !req.canSubstitute ? "Choose another player" : "Cancel"}</AlertDialogCancel>
-              {!playing && (
+              <AlertDialogCancel>{blocked && !req.canSubstitute ? "Choose another player" : "Cancel"}</AlertDialogCancel>
+              {!blocked && (
                 <AlertDialogAction variant="destructive" onClick={() => answer("ok")}>
-                  Yes, add for {req.own}
+                  Yes, playing for {req.own}
                 </AlertDialogAction>
               )}
-              {playing && req.canSubstitute && <AlertDialogAction onClick={() => answer("substitute")}>Enter as substitute</AlertDialogAction>}
+              {blocked && req.canSubstitute && <AlertDialogAction onClick={() => answer("substitute")}>Enter as substitute</AlertDialogAction>}
             </AlertDialogFooter>
           </AlertDialogContent>
         )}

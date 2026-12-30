@@ -151,6 +151,7 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
       draft,
       dirt,
       squads: sc?.squads ?? [],
+      teamName,
       onCreated: (id) => handover.set(id, { draft, failures: {} }),
     });
     setSaving(false);

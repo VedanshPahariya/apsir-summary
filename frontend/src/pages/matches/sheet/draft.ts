@@ -386,17 +386,37 @@ export function playersNeeded(d: SheetDraft, extra: { teamId: string; player: Pi
   return out;
 }
 
-export type TeamConflict = "none" | "other-roster" | "other-side";
+export type TeamConflict = "none" | "both-rosters" | "other-roster" | "other-side";
 
-/** teamConflict says whether a player may be named for a side: "other-side"
- *  when they already play for the opponents in this match (one side per
- *  match, in the app and on the server), "other-roster" when they are only
- *  on the opponents' team list. A player already named for this side was
- *  accepted before and is not questioned again. */
-export function teamConflict(playerId: string, named: { own: Iterable<string>; other: Iterable<string>; otherRoster: Iterable<string> }): TeamConflict {
+/** teamConflict says whether a player may be named for a side. Not allowed:
+ *  "other-side" when they already play for the opponents in this match (one
+ *  side per match, in the app and on the server) and "other-roster" when only
+ *  the opponents have them on their team list. "both-rosters" needs a clear
+ *  yes. A player already named for this side was accepted before and is not
+ *  questioned again. */
+export function teamConflict(playerId: string, named: { own: Iterable<string>; other: Iterable<string>; ownRoster: Iterable<string>; otherRoster: Iterable<string> }): TeamConflict {
   if (new Set(named.other).has(playerId)) return "other-side";
   if (new Set(named.own).has(playerId)) return "none";
-  return new Set(named.otherRoster).has(playerId) ? "other-roster" : "none";
+  if (!new Set(named.otherRoster).has(playerId)) return "none";
+  return new Set(named.ownRoster).has(playerId) ? "both-rosters" : "other-roster";
+}
+
+/** sideConflicts finds players the whole sheet puts on the wrong side. Cells
+ *  are checked as they are filled, but changing the teams or the batting side
+ *  afterwards moves everyone at once, so saving checks again. squads and
+ *  rosters map a team to its player ids. */
+export function sideConflicts(d: SheetDraft, squads: Map<string, string[]>, rosters: Map<string, string[]>): { player: PickedPlayer; teamId: string; otherId: string }[] {
+  const named = playersNeeded(d);
+  const out: { player: PickedPlayer; teamId: string; otherId: string }[] = [];
+  for (const [teamId, players] of named) {
+    const otherId = otherTeam(d.header, teamId);
+    const other = [...(squads.get(otherId) ?? []), ...(named.get(otherId) ?? []).map((p) => p.id)];
+    for (const player of players) {
+      const kind = teamConflict(player.id, { own: squads.get(teamId) ?? [], other, ownRoster: rosters.get(teamId) ?? [], otherRoster: rosters.get(otherId) ?? [] });
+      if ((kind === "other-side" || kind === "other-roster") && !out.some((c) => c.player.id === player.id)) out.push({ player, teamId, otherId });
+    }
+  }
+  return out;
 }
 
 // ── Dirty tracking ─────────────────────────────────────────────────────
