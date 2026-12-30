@@ -164,6 +164,14 @@ func TestExportXLSXRoundTripAndEveryDataset(t *testing.T) {
 	if v, _ := x.GetCellValue("Data", "G5"); v != "54" {
 		t.Fatalf("G5 = %q", v)
 	}
+	// Zero hundreds: shown as "-", still the number 0 for sums.
+	id, _ := x.GetCellStyle("Data", "L5")
+	if st, err := x.GetStyle(id); err != nil || st.CustomNumFmt == nil || *st.CustomNumFmt != `0;-0;"-"` {
+		t.Fatalf("L5 style %+v (%v)", st, err)
+	}
+	if v, _ := x.GetCellValue("Data", "L5", excelize.Options{RawCellValue: true}); v != "0" {
+		t.Fatalf("raw L5 = %q", v)
+	}
 }
 
 func pdfText(t *testing.T, b []byte) string {
@@ -199,7 +207,7 @@ func TestD11T2S1_ScorecardPDFContainsTheCard(t *testing.T) {
 	text := pdfText(t, b)
 	for _, want := range []string{"UTTAR PRADESH CRICKET ASSOCIATION", "Kanpur", "Lucknow", "1st innings", "2nd innings", "Batting", "Bowlers",
 		"Fall of wickets", "OG Bat", "Bowling Extras & Other Dismissals", "Totals", "Grand total", "155", "156", "Run rate", "7.75",
-		"Batter milestones", "Team milestones", "Man of the match", "Umpire 1", "Scorer", "be_v1 (provisional)", "Page 1 of 1",
+		"Batter milestones", "Team milestones", "Man of the match", "Umpire 1", "Scorer", "be_v1 (provisional)", "Page 1 of 2",
 		"COMPLETED", "Contains changes not yet synced", "19.2 overs", "6 wkts", "OG Bat", "Match summary sheet", "Closed: target reached"} {
 		if !strings.Contains(strings.ToUpper(text), strings.ToUpper(want)) {
 			t.Errorf("scorecard PDF lacks %q", want)

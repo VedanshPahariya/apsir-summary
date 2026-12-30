@@ -73,23 +73,32 @@ const (
 	batRows, bowlRows, fowCols = 12, 10, 10
 )
 
-const maxScale = 1.3
+// Text is at most maxScale × 7 pt. Rows get at least minStretch and at most
+// maxStretch of their normal height.
+const (
+	maxScale   = 1.4
+	minScale   = 0.5
+	minStretch = 1.12
+	maxStretch = 2.0
+)
 
 type sheet struct {
 	*Doc
 	sc *query.Scorecard
 	p  palette
-	k  float64 // scale
-	// notes are comments that did not fit their box, printed at the end.
-	notes [][2]string
+	k  float64 // scale of text and spacing
+	r  float64 // extra height of grid rows, so a page is filled
 }
+
+// rh is the height of one grid row in mm.
+func (s *sheet) rh() float64 { return rowH * s.k * s.r }
 
 // Scorecard renders the match as the UPCA scoresheet: the same blocks, order,
 // colours and type as the on-screen form (match details; each innings with
 // batting, bowlers, batter milestones, extras, team milestones, totals, fall
-// of wickets and comments; then result and officials). It is one A4
-// landscape page, like the paper card. When the match needs more room (extra
-// rows, long comments, 3rd and 4th innings) every innings gets its own page.
+// of wickets and comments; then result and officials). It is always two A4
+// landscape pages, one innings each (two each when there is a 3rd or 4th),
+// and each page is filled: text as large as fits, then taller rows.
 func Scorecard(sc *query.Scorecard, meta Meta, compress bool) ([]byte, error) {
 	m := sc.Match
 	meta.Title = fmt.Sprintf("%s vs %s, %s", m.TeamA.Name, m.TeamB.Name, m.MatchDate)
@@ -108,48 +117,51 @@ func Scorecard(sc *query.Scorecard, meta Meta, compress bool) ([]byte, error) {
 			p = palettes["floodlights"]
 		}
 	}
-	s := &sheet{Doc: d, sc: sc, p: p, k: 1}
+	s := &sheet{Doc: d, sc: sc, p: p, k: 1, r: 1}
 	d.SetFooterFunc(s.pageFooter)
 	d.SetCellMargin(0)
 
 	inns := sheetInnings(sc)
-	avail := pageH - 2*margin - footH
-	total := headH() + resultH()
-	fits := len(inns) == 2
-	for i := range inns {
-		total += s.inningsH(&inns[i])
-		fits = fits && s.commentsFit(&inns[i])
+	pages := [][]query.InningsView{inns[:1], inns[1:]}
+	if len(inns) > 2 {
+		pages = [][]query.InningsView{inns[:2], inns[2:]}
 	}
-	if fits && total <= avail {
-		s.k = math.Min(maxScale, avail/total)
+	avail := pageH - 2*margin - footH
+	height := func(i int) float64 {
+		h := s.headH()
+		for j := range pages[i] {
+			h += s.inningsH(&pages[i][j])
+		}
+		if i == len(pages)-1 {
+			h += s.resultH()
+		}
+		return h
+	}
+	// One text size for the match: the largest that fits the fuller page.
+	s.r = minStretch
+	for s.k = maxScale; s.k > minScale && math.Max(height(0), height(1)) > avail; s.k -= 0.01 {
+	}
+	for i := range pages {
+		// Then taller rows, until this page is full.
+		lo, hi := 1.0, maxStretch
+		for n := 0; n < 30; n++ {
+			if s.r = (lo + hi) / 2; height(i) > avail {
+				hi = s.r
+			} else {
+				lo = s.r
+			}
+		}
+		s.r = lo
 		d.AddPage()
 		y := s.head(margin)
-		for i := range inns {
-			y = s.innings(&inns[i], y)
+		for j := range pages[i] {
+			y = s.innings(&pages[i][j], y)
 		}
-		y = s.result(y)
+		if i == len(pages)-1 {
+			y = s.result(y)
+		}
 		s.frame(margin, y)
-	} else {
-		// One innings per page, as large as the fullest page allows.
-		worst := 0.0
-		for i := range inns {
-			h := headH() + s.inningsH(&inns[i])
-			if i == len(inns)-1 {
-				h += resultH()
-			}
-			worst = math.Max(worst, h)
-		}
-		s.k = math.Min(maxScale, avail/worst)
-		for i := range inns {
-			d.AddPage()
-			y := s.innings(&inns[i], s.head(margin))
-			if i == len(inns)-1 {
-				y = s.result(y)
-			}
-			s.frame(margin, y)
-		}
 	}
-	s.printNotes()
 	return d.Bytes()
 }
 
@@ -195,10 +207,10 @@ func sheetInnings(sc *query.Scorecard) []query.InningsView {
 	return out
 }
 
-// ── Heights at scale 1 ─────────────────────────────────────────────────
+// ── Heights in mm at the current scale ─────────────────────────────────
 
-func headH() float64   { return titleBarH + 2*lineH + 0.8 }
-func resultH() float64 { return 2*lineH + 1.4 }
+func (s *sheet) headH() float64   { return (titleBarH + 2*lineH + 0.8) * s.k }
+func (s *sheet) resultH() float64 { return (2*lineH + 1.4) * s.k }
 
 func tableRows(iv *query.InningsView) int {
 	return max(1+max(batRows, len(iv.Batting)), 1+max(bowlRows, len(iv.Bowling))+2)
@@ -223,27 +235,27 @@ func milestoneBatters(iv *query.InningsView) []query.BattingView {
 	return out
 }
 
-func bandH(iv *query.InningsView) float64 {
-	h := 2*capH + gapH + 5*rowH                                 // extras and team milestones
-	h = math.Max(h, capH+float64(4*fowBlocks(iv))*rowH+2*lineH) // fall of wickets and the innings line
-	h = math.Max(h, 5.8*rowH+lineH)                             // totals box and innings time
-	n := float64(2 + max(1, len(milestoneBatters(iv))))         // batter milestones
-	return math.Max(h, capH+n*rowH)
+func (s *sheet) bandH(iv *query.InningsView) float64 {
+	k, rh := s.k, s.rh()
+	h := (2*capH+gapH)*k + 5*rh                                                // extras and team milestones
+	h = math.Max(h, (capH+2*lineH)*k+float64(4*fowBlocks(iv))*rh)              // fall of wickets and the innings line
+	h = math.Max(h, 5.8*rh+lineH*k)                                            // totals box and innings time
+	return math.Max(h, capH*k+float64(2+max(1, len(milestoneBatters(iv))))*rh) // batter milestones
 }
 
 func (s *sheet) inningsH(iv *query.InningsView) float64 {
-	return barH + lineH + 0.6 + capH + float64(tableRows(iv))*rowH + gapH + bandH(iv) + gapH
+	return (barH+lineH+0.6+capH+3*gapH)*s.k + float64(tableRows(iv))*s.rh() + s.bandH(iv) + s.commentsH(iv)
 }
 
 // Column edges of the lower band: batter milestones, extras and team
-// milestones, totals, fall of wickets, comments.
-func (s *sheet) band() (x [5]float64, w [5]float64) {
+// milestones, totals, fall of wickets.
+func (s *sheet) band() (x [4]float64, w [4]float64) {
 	const g = 3.0
 	inner := pageW - 2*margin - 2*pad
-	share := [5]float64{.2, .255, .145, .275, .125}
+	share := [4]float64{.225, .3, .17, .305}
 	at := margin + pad
 	for i := range share {
-		w[i] = (inner - 4*g) * share[i]
+		w[i] = (inner - 3*g) * share[i]
 		x[i] = at
 		at += w[i] + g
 	}
@@ -252,29 +264,37 @@ func (s *sheet) band() (x [5]float64, w [5]float64) {
 
 const pad = 2.2
 
+// Comments run across the full width under the innings, as tall as they need.
+const commentLineH = 2.95
+
 func (s *sheet) commentLines(iv *query.InningsView) []string {
 	if iv.Comments == nil || strings.TrimSpace(*iv.Comments) == "" {
 		return nil
 	}
-	_, w := s.band()
 	s.SetFont(s.family(*iv.Comments, fText), "", textPt*s.k)
 	var out []string
 	for _, para := range strings.Split(strings.ReplaceAll(*iv.Comments, "\r", ""), "\n") {
-		if strings.TrimSpace(para) == "" {
-			out = append(out, "")
-			continue
+		if strings.TrimSpace(para) != "" {
+			out = append(out, s.SplitText(para, pageW-2*margin-2*pad-2.4)...)
 		}
-		out = append(out, s.SplitText(para, w[4]-2)...)
 	}
 	return out
 }
 
-func (s *sheet) commentRoom(iv *query.InningsView) int {
-	return int((bandH(iv) - capH - 1.2) / 2.95)
+func (s *sheet) commentsH(iv *query.InningsView) float64 {
+	return (capH + 1.4 + commentLineH*float64(max(1, len(s.commentLines(iv))))) * s.k
 }
 
-func (s *sheet) commentsFit(iv *query.InningsView) bool {
-	return len(s.commentLines(iv)) <= s.commentRoom(iv)
+func (s *sheet) comments(iv *query.InningsView, y float64) {
+	x, w, k := margin+pad, pageW-2*margin-2*pad, s.k
+	h := s.commentsH(iv)
+	top := s.caption(x, y, w, "Comments", "")
+	s.fill(white)
+	s.draw(rule, 0.15)
+	s.Rect(x, top, w, y+h-top, "FD")
+	for i, l := range s.commentLines(iv) {
+		s.put(x+1.2, top+(0.7+float64(i)*commentLineH)*k, w-2, commentLineH*k, l, "L", fText, "", textPt, ink)
+	}
 }
 
 // ── Drawing ────────────────────────────────────────────────────────────
@@ -330,7 +350,7 @@ func (s *sheet) put(x, y, w, h float64, v, align, fam, style string, pt float64,
 
 // blank is one labelled blank on the form: the label, then the value on a
 // ruled line.
-func (s *sheet) blank(x, y, w float64, label, value, align string) {
+func (s *sheet) blank(x, y, w float64, label, value string) {
 	h := lineH * s.k
 	s.SetFont(fText, "", textPt*s.k)
 	lw := 0.0
@@ -340,13 +360,12 @@ func (s *sheet) blank(x, y, w float64, label, value, align string) {
 	}
 	s.draw(rule, 0.15)
 	s.Line(x+lw, y+h-0.7*s.k, x+w, y+h-0.7*s.k)
-	s.put(x+lw+0.6, y, w-lw-1.2, h, value, align, fText, "B", textPt+0.4, ink)
+	s.put(x+lw+0.6, y, w-lw-1.2, h, value, "L", fText, "B", textPt+0.4, ink)
 }
 
 type field struct {
 	label, value string
 	share        float64
-	align        string
 }
 
 // blanks lays out one row of the form's labelled blanks.
@@ -360,11 +379,7 @@ func (s *sheet) blanks(y float64, fs []field) float64 {
 	x := margin + pad
 	for _, f := range fs {
 		w := inner * f.share / total
-		a := f.align
-		if a == "" {
-			a = "L"
-		}
-		s.blank(x, y, w, f.label, f.value, a)
+		s.blank(x, y, w, f.label, f.value)
 		x += w + g
 	}
 	return y + lineH*s.k
@@ -379,16 +394,15 @@ func (s *sheet) caption(x, y, w float64, title, aside string) float64 {
 	return y + h
 }
 
-// cell is one square of a ruled grid.
+// cell is one square of a ruled grid; every value and heading is centred.
 type cell struct {
-	v     string
-	w     float64 // mm
-	align string  // L, R or C
-	kind  byte    // 0 value, 'h' header, 'n' row number, 'b' blocked, 'd' dark, 'm' muted, 's' strong
+	v    string
+	w    float64 // mm
+	kind byte    // 0 value, 'h' header, 'n' row number, 'b' blocked, 'd' dark, 'm' muted, 's' strong
 }
 
 func (s *sheet) row(x, y float64, cs []cell) float64 {
-	h := rowH * s.k
+	h := s.rh()
 	for _, c := range cs {
 		fam, style, pt, col := fText, "", textPt, ink
 		bg := white
@@ -407,15 +421,11 @@ func (s *sheet) row(x, y float64, cs []cell) float64 {
 		s.fill(bg)
 		s.draw(rule, 0.15)
 		s.Rect(x, y, c.w, h, "FD")
-		a := c.align
-		if a == "" {
-			a = "L"
-		}
 		in := 0.8
 		if c.w < 7 {
 			in = 0.35 // narrow number columns
 		}
-		s.put(x+in, y, c.w-2*in, h, c.v, a, fam, style, pt, col)
+		s.put(x+in, y, c.w-2*in, h, c.v, "C", fam, style, pt, col)
 		x += c.w
 	}
 	return y + h
@@ -430,8 +440,12 @@ func (s *sheet) head(y float64) float64 {
 	m := s.sc.Match
 	h := titleBarH * s.k
 	x, w := margin+pad, pageW-2*margin-2*pad
-	s.put(x, y+0.3*s.k, w*.5, 3.5*s.k, "Uttar Pradesh Cricket Association", "L", fDisplay, "B", 11, s.p.brand)
-	s.put(x, y+3.75*s.k, w*.5, 2.4*s.k, "Affiliated to the Board of Control for Cricket in India", "L", fText, "", textPt, soft)
+	tx := x
+	if s.Logo(x, y+0.4*s.k, (titleBarH-0.8)*s.k) {
+		tx += titleBarH*s.k + 0.6
+	}
+	s.put(tx, y+0.3*s.k, w*.5, 3.5*s.k, "Uttar Pradesh Cricket Association", "L", fDisplay, "B", 11, s.p.brand)
+	s.put(tx, y+3.75*s.k, w*.5, 2.4*s.k, "Affiliated to the Board of Control for Cricket in India", "L", fText, "", textPt, soft)
 	s.put(x+w*.5, y+0.3*s.k, w*.5, 3.5*s.k, "Match summary sheet", "R", fText, "", textPt+1, soft)
 	var flags []string
 	if l := StatusLabel(m.Status); l != "" {
@@ -448,9 +462,9 @@ func (s *sheet) head(y float64) float64 {
 	if m.OversPerInnings != nil {
 		overs = strconv.Itoa(*m.OversPerInnings)
 	}
-	y = s.blanks(y, []field{{"Tournament", m.Tournament.Name, 1.15, ""}, {"Match", m.TeamA.Name + "  vs  " + m.TeamB.Name, 1.6, ""}, {"Overs match", overs, .4, "R"}})
-	y = s.blanks(y, []field{{"Toss won by", name(m.TossWinner), 1.1, ""}, {"Decided to", title(text(m.TossDecision)), .6, ""}, {"On date", date(m.MatchDate), .7, ""},
-		{"at", clock(m.MatchTime), .45, ""}, {"Ground", name(m.Ground), 1.4, ""}, {"Match no.", text(m.MatchNumber), .5, ""}})
+	y = s.blanks(y, []field{{"Tournament", m.Tournament.Name, 1.15}, {"Match", m.TeamA.Name + "  vs  " + m.TeamB.Name, 1.6}, {"Overs match", overs, .4}})
+	y = s.blanks(y, []field{{"Toss won by", name(m.TossWinner), 1.1}, {"Decided to", title(text(m.TossDecision)), .6}, {"On date", date(m.MatchDate), .7},
+		{"at", clock(m.MatchTime), .45}, {"Ground", name(m.Ground), 1.4}, {"Match no.", text(m.MatchNumber), .5}})
 	return y + 0.8*s.k
 }
 
@@ -466,11 +480,11 @@ func (s *sheet) innings(iv *query.InningsView, y float64) float64 {
 	s.put(x+24*k, y, 18*k, barH*k, "Innings of", "L", fText, "", textPt, rgb{205, 215, 210})
 	s.put(x+38*k, y, w*.5, barH*k, iv.BattingTeam.Name, "L", fText, "B", 8.5, white)
 	if iv.ID != "" {
-		s.put(x+w*.7, y, w*.3, barH*k, fmt.Sprintf("%s/%s  (%s ov)", shown(sum.GrandTotal), shown(sum.ComputedWickets), sum.OversForRate.Overs), "R", fDisplay, "B", 10.5, white)
+		s.put(x+w*.7, y, w*.3, barH*k, fmt.Sprintf("%s/%s  (%s ov)", figure(sum.GrandTotal), figure(sum.ComputedWickets), sum.OversForRate.Overs), "R", fDisplay, "B", 10.5, white)
 	}
 	y += barH * k
-	y = s.blanks(y, []field{{"Started at", clock(iv.StartedAt), .8, ""}, {"Finished at", clock(iv.FinishedAt), .8, ""}, {"Captain", name(iv.Captain), 1.2, ""},
-		{"Wicket keeper", name(iv.Wicketkeeper), 1.3, ""}, {"Innings", state(iv), 1.1, ""}})
+	y = s.blanks(y, []field{{"Started at", clock(iv.StartedAt), .8}, {"Finished at", clock(iv.FinishedAt), .8}, {"Captain", name(iv.Captain), 1.2},
+		{"Wicket keeper", name(iv.Wicketkeeper), 1.3}, {"Innings", state(iv), 1.1}})
 	y += 0.6 * k
 
 	// Batting and bowlers side by side.
@@ -478,9 +492,11 @@ func (s *sheet) innings(iv *query.InningsView, y float64) float64 {
 	bw := (w - g) * .62
 	y1 := s.batting(iv, x, y, bw)
 	y2 := s.bowling(iv, x+bw+g, y, w-g-bw)
-	y = math.Max(math.Max(y1, y2), y+(capH+float64(tableRows(iv))*rowH)*k) + gapH*k
+	y = math.Max(math.Max(y1, y2), y+capH*k+float64(tableRows(iv))*s.rh()) + gapH*k
 	s.lowerBand(iv, y)
-	y += (bandH(iv) + gapH) * k
+	y += s.bandH(iv) + gapH*k
+	s.comments(iv, y)
+	y += s.commentsH(iv) + gapH*k
 	s.draw(s.p.brand, 0.4)
 	s.Line(margin, y, pageW-margin, y)
 	return y
@@ -492,25 +508,25 @@ func (s *sheet) batting(iv *query.InningsView, x, y, w float64) float64 {
 	for i := range c {
 		c[i] *= w
 	}
-	y = s.row(x, y, []cell{{"", c[0], "", 'h'}, {"Batter", c[1], "", 'h'}, {"How out", c[2], "", 'h'}, {"Fielder", c[3], "", 'h'}, {"Bowler", c[4], "", 'h'},
-		{"Runs", c[5], "R", 'h'}, {"Min", c[6], "R", 'h'}, {"Balls", c[7], "R", 'h'}, {"4s", c[8], "R", 'h'}, {"6s", c[9], "R", 'h'}})
+	y = s.row(x, y, []cell{{"", c[0], 'h'}, {"Batter", c[1], 'h'}, {"How out", c[2], 'h'}, {"Fielder", c[3], 'h'}, {"Bowler", c[4], 'h'},
+		{"Runs", c[5], 'h'}, {"Min", c[6], 'h'}, {"Balls", c[7], 'h'}, {"4s", c[8], 'h'}, {"6s", c[9], 'h'}})
 	for i := 0; i < max(batRows, len(iv.Batting)); i++ {
-		no := cell{strconv.Itoa(i+1) + ")", c[0], "R", 'n'}
+		no := cell{strconv.Itoa(i+1) + ")", c[0], 'n'}
 		if i >= len(iv.Batting) {
-			y = s.row(x, y, []cell{no, {"", c[1], "", 0}, {"", c[2], "", 0}, {"", c[3], "", 0}, {"", c[4], "", 0}, {"", c[5], "", 0}, {"", c[6], "", 0}, {"", c[7], "", 0}, {"", c[8], "", 0}, {"", c[9], "", 0}})
+			y = s.row(x, y, []cell{no, {"", c[1], 0}, {"", c[2], 0}, {"", c[3], 0}, {"", c[4], 0}, {"", c[5], 0}, {"", c[6], 0}, {"", c[7], 0}, {"", c[8], 0}, {"", c[9], 0}})
 			continue
 		}
 		b := iv.Batting[i]
 		if b.DidNotBat || b.HowOut == nil {
-			y = s.row(x, y, []cell{no, {b.Player.Name, c[1], "", 0}, {"Did not bat", c[2], "", 'm'}, {"", c[3], "", 'b'}, {"", c[4], "", 'b'}, {"", c[5], "", 0}, {"", c[6], "", 0}, {"", c[7], "", 0}, {"", c[8], "", 0}, {"", c[9], "", 0}})
+			y = s.row(x, y, []cell{no, {b.Player.Name, c[1], 0}, {"Did not bat", c[2], 'm'}, {"", c[3], 'b'}, {"", c[4], 'b'}, {"", c[5], 0}, {"", c[6], 0}, {"", c[7], 0}, {"", c[8], 0}, {"", c[9], 0}})
 			continue
 		}
 		fielder := name(b.Fielder)
 		if fielder == "" && text(b.FielderName) != "" {
 			fielder = *b.FielderName + " (sub)"
 		}
-		y = s.row(x, y, []cell{no, {b.Player.Name, c[1], "", 0}, {b.HowOut.Name, c[2], "", 0}, {fielder, c[3], "", 0}, {name(b.Bowler), c[4], "", 0},
-			{strconv.Itoa(b.Runs), c[5], "R", 's'}, {count(b.Minutes), c[6], "R", 0}, {count(b.Balls), c[7], "R", 0}, {some(b.Fours), c[8], "R", 0}, {some(b.Sixes), c[9], "R", 0}})
+		y = s.row(x, y, []cell{no, {b.Player.Name, c[1], 0}, {b.HowOut.Name, c[2], 0}, {fielder, c[3], 0}, {name(b.Bowler), c[4], 0},
+			{zero(b.Runs), c[5], 's'}, {count(b.Minutes), c[6], 0}, {count(b.Balls), c[7], 0}, {zero(b.Fours), c[8], 0}, {zero(b.Sixes), c[9], 0}})
 	}
 	return y
 }
@@ -521,25 +537,25 @@ func (s *sheet) bowling(iv *query.InningsView, x, y, w float64) float64 {
 	for i := range c {
 		c[i] *= w
 	}
-	y = s.row(x, y, []cell{{"", c[0], "", 'h'}, {"Bowler", c[1], "", 'h'}, {"O", c[2], "R", 'h'}, {"M", c[3], "R", 'h'}, {"R", c[4], "R", 'h'}, {"W", c[5], "R", 'h'},
-		{"WD", c[6], "R", 'h'}, {"NB", c[7], "R", 'h'}, {"Bowler type", c[8], "", 'h'}})
+	y = s.row(x, y, []cell{{"", c[0], 'h'}, {"Bowler", c[1], 'h'}, {"O", c[2], 'h'}, {"M", c[3], 'h'}, {"R", c[4], 'h'}, {"W", c[5], 'h'},
+		{"WD", c[6], 'h'}, {"NB", c[7], 'h'}, {"Bowler type", c[8], 'h'}})
 	for i := 0; i < max(bowlRows, len(iv.Bowling)); i++ {
-		r := []cell{{strconv.Itoa(i+1) + ")", c[0], "R", 'n'}, {"", c[1], "", 0}, {"", c[2], "R", 0}, {"", c[3], "R", 0}, {"", c[4], "R", 0}, {"", c[5], "R", 0}, {"", c[6], "R", 0}, {"", c[7], "R", 0}, {"", c[8], "", 0}}
+		r := []cell{{strconv.Itoa(i+1) + ")", c[0], 'n'}, {"", c[1], 0}, {"", c[2], 0}, {"", c[3], 0}, {"", c[4], 0}, {"", c[5], 0}, {"", c[6], 0}, {"", c[7], 0}, {"", c[8], 0}}
 		if i < len(iv.Bowling) {
 			b := iv.Bowling[i]
-			for j, v := range []string{b.Player.Name, b.Overs.Overs, strconv.Itoa(b.Maidens), strconv.Itoa(b.RunsConceded), strconv.Itoa(b.Wickets), strconv.Itoa(b.Wides), strconv.Itoa(b.NoBalls), name(b.BowlingType)} {
+			for j, v := range []string{b.Player.Name, Dash(b.Overs.Overs), zero(b.Maidens), zero(b.RunsConceded), zero(b.Wickets), zero(b.Wides), zero(b.NoBalls), name(b.BowlingType)} {
 				r[j+1].v = v
 			}
 			r[5].kind = 's'
 		}
 		y = s.row(x, y, r)
 	}
-	y = s.row(x, y, []cell{{"", c[0], "", 0}, {"Bowling extras & other dismissals", c[1] + c[2] + c[3], "", 'm'}, {shown(iv.BowlingExtras.Runs), c[4], "R", 0}, {shown(iv.BowlingExtras.Wickets), c[5], "R", 0}, {"", c[6] + c[7] + c[8], "", 0}})
+	y = s.row(x, y, []cell{{"", c[0], 0}, {"Bowling extras & other dismissals", c[1] + c[2] + c[3], 'm'}, {shown(iv.BowlingExtras.Runs), c[4], 0}, {shown(iv.BowlingExtras.Wickets), c[5], 0}, {"", c[6] + c[7] + c[8], 0}})
 	ov := ""
 	if iv.BowlingTotals.Overs != nil {
-		ov = iv.BowlingTotals.Overs.Overs
+		ov = Dash(iv.BowlingTotals.Overs.Overs)
 	}
-	return s.row(x, y, []cell{{"", c[0], "", 0}, {"Totals", c[1], "", 's'}, {ov, c[2], "R", 's'}, {"", c[3], "", 0}, {shown(iv.BowlingTotals.Runs), c[4], "R", 's'}, {shown(iv.BowlingTotals.Wickets), c[5], "R", 's'}, {"", c[6] + c[7] + c[8], "", 0}})
+	return s.row(x, y, []cell{{"", c[0], 0}, {"Totals", c[1], 's'}, {ov, c[2], 's'}, {"", c[3], 0}, {shown(iv.BowlingTotals.Runs), c[4], 's'}, {shown(iv.BowlingTotals.Wickets), c[5], 's'}, {"", c[6] + c[7] + c[8], 0}})
 }
 
 func (s *sheet) lowerBand(iv *query.InningsView, top float64) {
@@ -557,18 +573,18 @@ func (s *sheet) lowerBand(iv *query.InningsView, top float64) {
 	}
 	nw := w[0] * .45
 	cw := (w[0] - nw) / float64(2*len(marks))
-	r1, r2 := []cell{{"", nw, "", 'h'}}, []cell{{"", nw, "", 'h'}}
+	r1, r2 := []cell{{"", nw, 'h'}}, []cell{{"", nw, 'h'}}
 	for _, m := range marks {
-		r1 = append(r1, cell{strconv.Itoa(m), 2 * cw, "C", 'h'})
-		r2 = append(r2, cell{"Min", cw, "R", 'h'}, cell{"Balls", cw, "R", 'h'})
+		r1 = append(r1, cell{strconv.Itoa(m), 2 * cw, 'h'})
+		r2 = append(r2, cell{"Min", cw, 'h'}, cell{"Balls", cw, 'h'})
 	}
 	y = s.row(x[0], y, r1)
 	y = s.row(x[0], y, r2)
 	s.fill(s.p.soft)
-	s.Rect(x[0], y-2*rowH*k, nw, 2*rowH*k, "FD")
-	s.put(x[0]+0.8, y-2*rowH*k, nw-1.6, 2*rowH*k, "Batter", "L", fCond, "B", textPt+0.3, ink)
+	s.Rect(x[0], y-2*s.rh(), nw, 2*s.rh(), "FD")
+	s.put(x[0]+0.8, y-2*s.rh(), nw-1.6, 2*s.rh(), "Batter", "C", fCond, "B", textPt+0.3, ink)
 	for i := 0; i < max(1, len(bats)); i++ {
-		r := []cell{{"", nw, "", 0}}
+		r := []cell{{"", nw, 0}}
 		var ms []query.MilestoneView
 		if i < len(bats) {
 			r[0].v, ms = bats[i].Player.Name, bats[i].Milestones
@@ -579,9 +595,9 @@ func (s *sheet) lowerBand(iv *query.InningsView, top float64) {
 	// Extras, then team milestones.
 	y = s.caption(x[1], top, w[1], "Extras", "")
 	q := w[1] / 4
-	y = s.row(x[1], y, []cell{{"Byes", q, "R", 'h'}, {"Leg byes", q, "R", 'h'}, {"Wides", q, "R", 'h'}, {"No balls", q, "R", 'h'}})
+	y = s.row(x[1], y, []cell{{"Byes", q, 'h'}, {"Leg byes", q, 'h'}, {"Wides", q, 'h'}, {"No balls", q, 'h'}})
 	e := iv.Extras
-	y = s.row(x[1], y, []cell{{some(e.Byes), q, "R", 0}, {some(e.LegByes), q, "R", 0}, {some(e.Wides), q, "R", 0}, {some(e.NoBalls), q, "R", 0}})
+	y = s.row(x[1], y, []cell{{zero(e.Byes), q, 0}, {zero(e.LegByes), q, 0}, {zero(e.Wides), q, 0}, {zero(e.NoBalls), q, 0}})
 	y = s.caption(x[1], y+gapH*k, w[1], "Team milestones", "")
 	marks = []int{50, 100, 150, 200, 250, 300}
 	for _, m := range iv.TeamMilestones {
@@ -590,8 +606,8 @@ func (s *sheet) lowerBand(iv *query.InningsView, top float64) {
 	cw = w[1] / float64(2*len(marks))
 	r1, r2 = nil, nil
 	for _, m := range marks {
-		r1 = append(r1, cell{strconv.Itoa(m) + " runs in", 2 * cw, "C", 'h'})
-		r2 = append(r2, cell{"Min", cw, "R", 'h'}, cell{"Balls", cw, "R", 'h'})
+		r1 = append(r1, cell{strconv.Itoa(m) + " runs in", 2 * cw, 'h'})
+		r2 = append(r2, cell{"Min", cw, 'h'}, cell{"Balls", cw, 'h'})
 	}
 	y = s.row(x[1], y, r1)
 	y = s.row(x[1], y, r2)
@@ -599,32 +615,18 @@ func (s *sheet) lowerBand(iv *query.InningsView, top float64) {
 
 	s.totals(iv, x[2], top, w[2])
 	s.wickets(iv, x[3], top, w[3])
-
-	// Comments.
-	y = s.caption(x[4], top, w[4], "Comments", "")
-	s.fill(white)
-	s.draw(rule, 0.15)
-	s.Rect(x[4], y, w[4], (bandH(iv)-capH)*k, "FD")
-	lines := s.commentLines(iv)
-	if room := s.commentRoom(iv); len(lines) > room {
-		s.notes = append(s.notes, [2]string{ordinal(iv.InningsNumber) + " innings", *iv.Comments})
-		lines = append(lines[:room-1:room-1], "Continued on the last page")
-	}
-	for i, l := range lines {
-		s.put(x[4]+1, y+(0.6+float64(i)*2.95)*k, w[4]-1.6, 2.95*k, l, "L", fText, "", textPt, ink)
-	}
 }
 
 // totals is the form's dark totals box, with the innings time under it.
 func (s *sheet) totals(iv *query.InningsView, x, y, w float64) {
 	k := s.k
 	sum := iv.Summary
-	h := (bandH(iv) - lineH) * k
+	h := s.bandH(iv) - lineH*k
 	s.fill(s.p.brand)
 	s.RoundedRect(x, y, w, h, 1, "1234", "F")
 	in := 2.0 * k
 	line := h * .2
-	for i, r := range [][2]string{{"Runs scored by bat", shown(sum.RunsByBat)}, {"Extra total", shown(sum.ExtrasTotal)}, {"Penalty runs", some(iv.Extras.PenaltyRuns)}} {
+	for i, r := range [][2]string{{"Runs scored by bat", shown(sum.RunsByBat)}, {"Extra total", shown(sum.ExtrasTotal)}, {"Penalty runs", zero(iv.Extras.PenaltyRuns)}} {
 		ly := y + 0.4*k + float64(i)*line
 		s.put(x+in, ly, w*.65, line, r[0], "L", fCond, "B", 8, white)
 		s.put(x+w*.6, ly, w*.4-in, line, r[1], "R", fCond, "B", 9, white)
@@ -638,7 +640,7 @@ func (s *sheet) totals(iv *query.InningsView, x, y, w float64) {
 	s.put(x+in+2*k, gy, w*.5-in-2*k, gh, "Grand total", "L", fDisplay, "B", 10, white)
 	total := shown(sum.GrandTotal)
 	if iv.ID != "" {
-		total += "/" + shown(sum.ComputedWickets)
+		total = figure(sum.GrandTotal) + "/" + figure(sum.ComputedWickets) // a score line keeps its zeros: 156/0
 	}
 	s.put(x+w*.5, gy, w*.5-in, gh, total, "R", fDisplay, "B", 17, white)
 
@@ -646,10 +648,11 @@ func (s *sheet) totals(iv *query.InningsView, x, y, w float64) {
 	if mins == "" && !sum.DurationFromTimes.Null {
 		mins = sum.DurationFromTimes.Display
 	}
-	if mins != "" {
+	mins = Dash(mins)
+	if mins != "" && mins != "-" {
 		mins += " mins"
 	}
-	s.blank(x, y+h, w, "Total innings time", mins, "R")
+	s.blank(x, y+h, w, "Total innings time", mins)
 }
 
 func (s *sheet) wickets(iv *query.InningsView, x, y, w float64) {
@@ -661,18 +664,18 @@ func (s *sheet) wickets(iv *query.InningsView, x, y, w float64) {
 	lw := w * .13
 	cw := (w - lw) / fowCols
 	for block := 0; block < fowBlocks(iv); block++ {
-		rows := [][]cell{{{"FOW", lw, "", 'd'}}, {{"Score", lw, "", 'd'}}, {{"OG Bat", lw, "", 'd'}}, {{"Over", lw, "", 'd'}}}
+		rows := [][]cell{{{"FOW", lw, 'd'}}, {{"Score", lw, 'd'}}, {{"OG Bat", lw, 'd'}}, {{"Over", lw, 'd'}}}
 		for i := block*fowCols + 1; i <= (block+1)*fowCols; i++ {
 			var v [3]string
 			if f, ok := by[i]; ok {
-				v[0], v[1] = strconv.Itoa(f.Score), count(f.OGBat)
+				v[0], v[1] = zero(f.Score), count(f.OGBat)
 				if f.Over != nil {
 					v[2] = f.Over.Overs
 				}
 			}
-			rows[0] = append(rows[0], cell{strconv.Itoa(i), cw, "C", 'h'})
+			rows[0] = append(rows[0], cell{strconv.Itoa(i), cw, 'h'})
 			for j := range v {
-				rows[j+1] = append(rows[j+1], cell{v[j], cw, "C", 0})
+				rows[j+1] = append(rows[j+1], cell{v[j], cw, 0})
 			}
 		}
 		for _, r := range rows {
@@ -686,20 +689,21 @@ func (s *sheet) wickets(iv *query.InningsView, x, y, w float64) {
 	if iv.EnteredOvers != nil {
 		overs = iv.EnteredOvers.Overs
 	}
+	overs = Dash(overs)
 	if wkts == "" && iv.ID != "" {
 		wkts = shown(sum.ComputedWickets)
 	}
 	unit := func(v, u string) string {
-		if v == "" {
-			return ""
+		if v == "" || v == "-" {
+			return v
 		}
 		return v + " " + u
 	}
-	s.blank(x, y, half, "In", unit(overs, "overs"), "R")
-	s.blank(x+half+g, y, half, "For", unit(wkts, "wkts"), "R")
+	s.blank(x, y, half, "In", unit(overs, "overs"))
+	s.blank(x+half+g, y, half, "For", unit(wkts, "wkts"))
 	y += lineH * s.k
-	s.blank(x, y, half, "Runs per wicket", shown(sum.RunsPerWicket), "R")
-	s.blank(x+half+g, y, half, "Run rate", shown(sum.RunRate), "R")
+	s.blank(x, y, half, "Runs per wicket", shown(sum.RunsPerWicket))
+	s.blank(x+half+g, y, half, "Run rate", shown(sum.RunRate))
 }
 
 func (s *sheet) result(y float64) float64 {
@@ -709,31 +713,9 @@ func (s *sheet) result(y float64) float64 {
 	if won != "" && m.WinMargin != nil {
 		won += fmt.Sprintf(" by %d %s", *m.WinMargin, text(m.WinMarginType))
 	}
-	y = s.blanks(y, []field{{"Result", name(m.ResultType), .7, ""}, {"Won the match", won, 1.3, ""}, {"Man of the match", name(m.PlayerOfMatch), 1.2, ""}, {"Result note", text(m.ResultText), 1.6, ""}})
-	y = s.blanks(y, []field{{"Umpire 1", name(m.Umpire1), 1, ""}, {"Umpire 2", name(m.Umpire2), 1, ""}, {"Match referee / observer", name(m.Referee), 1.3, ""}, {"Scorer", name(m.Scorer), 1, ""}})
+	y = s.blanks(y, []field{{"Result", name(m.ResultType), .7}, {"Won the match", won, 1.3}, {"Man of the match", name(m.PlayerOfMatch), 1.2}, {"Result note", text(m.ResultText), 1.6}})
+	y = s.blanks(y, []field{{"Umpire 1", name(m.Umpire1), 1}, {"Umpire 2", name(m.Umpire2), 1}, {"Match referee / observer", name(m.Referee), 1.3}, {"Scorer", name(m.Scorer), 1}})
 	return y + s.k
-}
-
-// printNotes prints comments that did not fit their box, in full.
-func (s *sheet) printNotes() {
-	if len(s.notes) == 0 {
-		return
-	}
-	s.k = 1
-	s.SetAutoPageBreak(true, margin+footH+1)
-	s.AddPage()
-	w := pageW - 2*margin
-	for _, n := range s.notes {
-		s.SetX(margin)
-		s.SetFont(fDisplay, "B", 13)
-		s.color(s.p.brand)
-		s.CellFormat(w, 7, "Comments, "+n[0], "", 1, "L", false, 0, "")
-		s.SetFont(s.family(n[1], fText), "", 10)
-		s.color(ink)
-		s.MultiCell(w, 5, n[1], "", "L", false)
-		s.Ln(4)
-	}
-	s.SetAutoPageBreak(false, 0)
 }
 
 func (s *sheet) pageFooter() {
@@ -772,19 +754,24 @@ func count(p *int) string {
 	if p == nil {
 		return ""
 	}
-	return strconv.Itoa(*p)
+	return zero(*p)
 }
 
-func some(n int) string {
-	if n == 0 {
-		return ""
-	}
-	return strconv.Itoa(n)
-}
+// zero prints a count, with a dash for 0.
+func zero(n int) string { return Dash(strconv.Itoa(n)) }
 
+// shown prints a calculated figure, with a dash for zero or no value.
 func shown(c formulas.Computed) string {
 	if c.Display == "" {
-		return "–"
+		return "-"
+	}
+	return Dash(c.Display)
+}
+
+// figure prints a calculated figure as it is, zeros included.
+func figure(c formulas.Computed) string {
+	if c.Display == "" {
+		return "-"
 	}
 	return c.Display
 }
@@ -852,7 +839,7 @@ func milestoneCells(marks []int, ms []query.MilestoneView, w float64) []cell {
 				a, b = count(m.Minutes), count(m.Balls)
 			}
 		}
-		out = append(out, cell{a, w, "R", 0}, cell{b, w, "R", 0})
+		out = append(out, cell{a, w, 0}, cell{b, w, 0})
 	}
 	return out
 }

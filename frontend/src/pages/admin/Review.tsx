@@ -109,7 +109,7 @@ function ConflictSheet({ id, onClose }: { id: string; onClose: () => void }) {
                         </TableCell>
                       )}
                       <TableCell className="font-medium">{r.field.replaceAll("_", " ")}</TableCell>
-                      <TableCell className={r.same ? "" : "font-semibold text-warning"}>{show(r.incoming)}</TableCell>
+                      <TableCell className={r.same ?"" :"font-semibold text-warning"}>{show(r.incoming)}</TableCell>
                       <TableCell>{show(r.server)}</TableCell>
                     </TableRow>
                   ))}

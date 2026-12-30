@@ -57,37 +57,35 @@ func testCard() *query.Scorecard {
 		Innings: []query.InningsView{testInnings(1, a, b, 11, 6, 6), testInnings(2, b, a, 11, 6, 6)}}
 }
 
-// TestScoresheetPages checks that an ordinary match is one page, like the
-// paper card, and that a match needing more room moves to one innings per
-// page instead of losing rows or shrinking the text below 7 pt.
+// TestScoresheetPages checks that every match is exactly two pages, however
+// many rows, innings or comments it has.
 func TestScoresheetPages(t *testing.T) {
 	long := strings.Repeat("Rain stopped play twice and the ball was changed. ", 60)
 	cases := []struct {
 		name  string
 		edit  func(*query.Scorecard)
 		theme string
-		pages int
 	}{
-		{"ordinary", func(*query.Scorecard) {}, "pavilion", 1},
+		{"ordinary", func(*query.Scorecard) {}, "pavilion"},
 		{"full paper card", func(sc *query.Scorecard) {
 			sc.Innings = []query.InningsView{testInnings(1, sc.Match.TeamA, sc.Match.TeamB, 12, 10, 10), testInnings(2, sc.Match.TeamB, sc.Match.TeamA, 12, 10, 10)}
 			sc.Innings[0].Comments = sp("Play held up for 6 minutes (wet outfield).")
-		}, "stadium", 1},
-		{"no innings yet", func(sc *query.Scorecard) { sc.Innings = nil; sc.Match.Status = "draft" }, "redball", 1},
-		{"only the second innings entered", func(sc *query.Scorecard) { sc.Innings = sc.Innings[1:] }, "", 1},
+		}, "stadium"},
+		{"no innings yet", func(sc *query.Scorecard) { sc.Innings = nil; sc.Match.Status = "draft" }, "redball"},
+		{"only the second innings entered", func(sc *query.Scorecard) { sc.Innings = sc.Innings[1:] }, ""},
 		{"twenty a side", func(sc *query.Scorecard) {
 			sc.Innings = []query.InningsView{testInnings(1, sc.Match.TeamA, sc.Match.TeamB, 20, 20, 19), testInnings(2, sc.Match.TeamB, sc.Match.TeamA, 20, 20, 19)}
-		}, "floodlights", 2},
+		}, "floodlights"},
 		{"four innings", func(sc *query.Scorecard) {
 			sc.Innings = append(sc.Innings, testInnings(3, sc.Match.TeamA, sc.Match.TeamB, 11, 5, 10), testInnings(4, sc.Match.TeamB, sc.Match.TeamA, 11, 5, 3))
-		}, "dark", 4},
-		{"comments too long for the box", func(sc *query.Scorecard) { sc.Innings[0].Comments = &long }, "pavilion", 3},
+		}, "dark"},
+		{"long comments", func(sc *query.Scorecard) { sc.Innings[0].Comments = &long }, "pavilion"},
 		{"long names and other scripts", func(sc *query.Scorecard) {
 			sc.Match.Tournament.Name = strings.Repeat("Uttar Pradesh Inter-District Championship ", 4)
 			sc.Match.TeamA.Name = "Kanpur Nagar District Cricket Association Under-23 First Eleven"
 			sc.Innings[0].Batting[2].Player.Name = "Venkatanarasimharajuvaripeta Subramaniam Chandrasekhar"
 			sc.Innings[0].Batting[3].Player.Name = "Иван Petrov"
-		}, "pavilion", 1},
+		}, "pavilion"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -97,8 +95,8 @@ func TestScoresheetPages(t *testing.T) {
 			if err != nil || !bytes.HasPrefix(b, []byte("%PDF-")) {
 				t.Fatalf("render: %v", err)
 			}
-			if n := pages(b); n != c.pages {
-				t.Errorf("%d pages, want %d", n, c.pages)
+			if n := pages(b); n != 2 {
+				t.Errorf("%d pages, want 2", n)
 			}
 			// UPCA_PDF_DIR=… keeps the files for a look.
 			if dir := os.Getenv("UPCA_PDF_DIR"); dir != "" {
@@ -145,5 +143,42 @@ func TestSheetInningsFollowTheToss(t *testing.T) {
 	got := sheetInnings(sc)
 	if len(got) != 2 || got[0].BattingTeam.Name != "Lucknow" || got[1].BattingTeam.Name != "Kanpur" {
 		t.Fatalf("blank innings: %+v", got)
+	}
+}
+
+// TestDash: exports show "-" for zero and for no value, never for a figure.
+func TestDash(t *testing.T) {
+	for in, want := range map[string]string{"0": "-", "0.00": "-", "+0.000": "-", "—": "-", "–": "-", "": "", "10": "10", "0.4": "0.4", "0*": "0*", "0/12": "0/12", "Not out": "Not out"} {
+		if got := Dash(in); got != want {
+			t.Errorf("Dash(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestScoresheetPrintsDashForZero(t *testing.T) {
+	bin, err := exec.LookPath("pdftotext")
+	if err != nil {
+		t.Skip("pdftotext not installed")
+	}
+	sc := testCard()
+	sc.Innings[0].Batting[2].Runs, sc.Innings[0].Batting[2].Balls, sc.Innings[0].Batting[2].Fours = 0, ip(3), 0
+	sc.Innings[0].Summary.ComputedWickets = cv(0)
+	b, err := Scorecard(sc, Meta{Generated: time.Now()}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(t.TempDir(), "x.pdf")
+	if err := os.WriteFile(p, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(bin, "-layout", p, "-").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !regexp.MustCompile(`Batter 3 .*Some Bowler\s+-\s+14\s+3\s+-\s+-`).Match(out) {
+		t.Errorf("zeros of batter 3 are not dashes:\n%s", out)
+	}
+	if !strings.Contains(string(out), "304/0") {
+		t.Error("the score line must keep its zero")
 	}
 }

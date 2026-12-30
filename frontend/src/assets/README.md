@@ -1,0 +1,1 @@
+The UPCA logo shown in the app goes here as `upca-logo.png`. Add or change it with `go run ./scripts/setlogo` from the project root, which also updates exported PDFs and the app icon. Until then the app shows a neutral placeholder.

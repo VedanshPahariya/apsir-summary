@@ -169,10 +169,10 @@ export function InningsBlock(p: InningsBlockProps) {
             <table className="sheet-grid">
               <thead>
                 <tr>
-                  <th className="num">Byes</th>
-                  <th className="num">Leg byes</th>
-                  <th className="num">Wides</th>
-                  <th className="num">No balls</th>
+                  <th>Byes</th>
+                  <th>Leg byes</th>
+                  <th>Wides</th>
+                  <th>No balls</th>
                 </tr>
               </thead>
               <tbody>
@@ -197,13 +197,13 @@ export function InningsBlock(p: InningsBlockProps) {
           <div className="grid grid-cols-2 gap-x-5 gap-y-2 text-sm">
             <LineField label="In" htmlFor={`ov-${index}`} error={errorFor(metaErr, "overs")}>
               <div className="flex items-end gap-2">
-                <LineInput id={`ov-${index}`} inputMode="decimal" className="text-right tabular" placeholder="19.4" disabled={locked} value={inn.meta.overs} onChange={(e) => setMeta("overs", e.target.value.replace(/[^\d.]/g, ""))} />
+                <LineInput id={`ov-${index}`} inputMode="decimal" className="tabular" placeholder="19.4" disabled={locked} value={inn.meta.overs} onChange={(e) => setMeta("overs", e.target.value.replace(/[^\d.]/g, ""))} />
                 <span className="pb-1.5 text-muted-foreground">overs</span>
               </div>
             </LineField>
             <LineField label="For" htmlFor={`wk-${index}`} error={errorFor(metaErr, "wickets")}>
               <div className="flex items-end gap-2">
-                <LineInput id={`wk-${index}`} inputMode="numeric" className="text-right tabular" disabled={locked} value={inn.meta.wickets} onChange={(e) => setMeta("wickets", e.target.value.replace(/\D/g, ""))} />
+                <LineInput id={`wk-${index}`} inputMode="numeric" className="tabular" disabled={locked} value={inn.meta.wickets} onChange={(e) => setMeta("wickets", e.target.value.replace(/\D/g, ""))} />
                 <span className="pb-1.5 text-muted-foreground">wkts</span>
               </div>
             </LineField>
@@ -285,11 +285,11 @@ function BattingTable({ inn, onChange, battingTeamName, bowlingTeamId, bowlingTe
               <th>How out</th>
               <th>Fielder</th>
               <th>Bowler</th>
-              <th className="num">Runs</th>
-              <th className="num">Min</th>
-              <th className="num">Balls</th>
-              <th className="num">4s</th>
-              <th className="num">6s</th>
+              <th>Runs</th>
+              <th>Min</th>
+              <th>Balls</th>
+              <th>4s</th>
+              <th>6s</th>
             </tr>
           </thead>
           <tbody>
@@ -420,12 +420,12 @@ function BowlingTable({ inn, onChange, view, stale, bowlingTeamId, bowlingTeamNa
             <tr>
               <th />
               <th>Bowler</th>
-              <th className="num">O</th>
-              <th className="num">M</th>
-              <th className="num">R</th>
-              <th className="num">W</th>
-              <th className="num">WD</th>
-              <th className="num">NB</th>
+              <th>O</th>
+              <th>M</th>
+              <th>R</th>
+              <th>W</th>
+              <th>WD</th>
+              <th>NB</th>
               <th>Bowler type</th>
             </tr>
           </thead>
@@ -485,10 +485,10 @@ function BowlingTable({ inn, onChange, view, stale, bowlingTeamId, bowlingTeamNa
               <td className="px-2 text-sm text-muted-foreground" colSpan={3}>
                 Bowling extras &amp; other dismissals
               </td>
-              <td className="px-2 text-right text-sm">
+              <td className="px-2 text-sm">
                 <Computed value={view?.bowling_extras.runs.display} stale={stale} />
               </td>
-              <td className="px-2 text-right text-sm">
+              <td className="px-2 text-sm">
                 <Computed value={view?.bowling_extras.wickets.display} stale={stale} />
               </td>
               <td colSpan={3} />
@@ -496,14 +496,14 @@ function BowlingTable({ inn, onChange, view, stale, bowlingTeamId, bowlingTeamNa
             <tr className="font-semibold">
               <td />
               <td className="px-2 font-display">Totals</td>
-              <td className="px-2 text-right">
+              <td className="px-2">
                 <Computed value={view?.bowling_totals.overs?.overs} stale={stale} />
               </td>
               <td />
-              <td className="px-2 text-right">
+              <td className="px-2">
                 <Computed value={view?.bowling_totals.runs.display} stale={stale} />
               </td>
-              <td className="px-2 text-right">
+              <td className="px-2">
                 <Computed value={view?.bowling_totals.wickets.display} stale={stale} />
               </td>
               <td colSpan={3} />
@@ -546,17 +546,17 @@ function BatterMilestones({ inn, onChange, disabled, failure }: { inn: InningsDr
             <tr>
               <th rowSpan={2}>Batter</th>
               {marks.map((m) => (
-                <th key={m} colSpan={2} className="text-center!">
+                <th key={m} colSpan={2}>
                   {m}
                 </th>
               ))}
             </tr>
             <tr>
               {marks.map((m) => [
-                <th key={m + "m"} className="num">
+                <th key={m + "m"}>
                   Min
                 </th>,
-                <th key={m + "b"} className="num">
+                <th key={m + "b"}>
                   Balls
                 </th>,
               ])}
@@ -608,17 +608,17 @@ function TeamMilestones({ inn, onChange, disabled, error }: { inn: InningsDraft;
           <thead>
             <tr>
               {TEAM_MILESTONES.map((r) => (
-                <th key={r} colSpan={2} className="text-center!">
+                <th key={r} colSpan={2}>
                   {r} runs in
                 </th>
               ))}
             </tr>
             <tr>
               {TEAM_MILESTONES.map((r) => [
-                <th key={r + "m"} className="num text-xs! font-medium!">
+                <th key={r + "m"} className="text-xs! font-medium!">
                   Min
                 </th>,
-                <th key={r + "b"} className="num text-xs! font-medium!">
+                <th key={r + "b"} className="text-xs! font-medium!">
                   Balls
                 </th>,
               ])}
@@ -692,7 +692,7 @@ function TotalsPanel({ inn, view, stale, disabled, onPenalty, onDuration, penalt
       </div>
       <LineField label="Total innings time" htmlFor={`dur-${inn.number}`}>
         <div className="flex items-end gap-2">
-          <LineInput id={`dur-${inn.number}`} inputMode="numeric" className="text-right tabular" disabled={disabled} value={inn.meta.duration} placeholder={s?.duration_from_times.null ? "" : s?.duration_from_times.display} onChange={(e) => onDuration(e.target.value.replace(/\D/g, ""))} />
+          <LineInput id={`dur-${inn.number}`} inputMode="numeric" className="tabular" disabled={disabled} value={inn.meta.duration} placeholder={s?.duration_from_times.null ? "" : s?.duration_from_times.display} onChange={(e) => onDuration(e.target.value.replace(/\D/g, ""))} />
           <span className="pb-1.5 text-sm text-muted-foreground">mins</span>
         </div>
       </LineField>
@@ -723,7 +723,7 @@ function FowGrid({ inn, onChange, disabled, failure }: { inn: InningsDraft; onCh
             <tr>
               <th className="bg-brand! text-brand-foreground!">FOW</th>
               {inn.fow.map((_, i) => (
-                <th key={i} className="text-center!">
+                <th key={i}>
                   {i + 1}
                 </th>
               ))}
@@ -732,7 +732,7 @@ function FowGrid({ inn, onChange, disabled, failure }: { inn: InningsDraft; onCh
           <tbody>
             {rows.map((row, ri) => (
               <tr key={row.key}>
-                <th scope="row" className="bg-brand px-2 text-left font-display text-[13.5px] font-semibold text-brand-foreground">
+                <th scope="row" className="bg-brand px-2 font-display text-[13.5px] font-semibold text-brand-foreground">
                   {row.label}
                 </th>
                 {inn.fow.map((f, i) => {
@@ -750,7 +750,7 @@ function FowGrid({ inn, onChange, disabled, failure }: { inn: InningsDraft; onCh
                         disabled={disabled}
                         invalid={!!e || !!og}
                         title={e ?? (og ? `There is no batter ${f.ogBat} on the card.` : undefined)}
-                        className="px-1 text-center"
+                        className="px-1"
                       />
                     </td>
                   );

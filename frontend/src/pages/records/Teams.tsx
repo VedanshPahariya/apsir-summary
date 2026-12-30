@@ -42,7 +42,7 @@ export default function Teams() {
       {
         header: "Roster",
         accessorKey: "roster_count",
-        meta: { align: "right", width: "120px" },
+        meta: { width: "120px" },
         cell: ({ row }) => <span className={row.original.roster_count >= 20 ? "text-warning" : undefined}>{row.original.roster_count} / 20</span>,
       },
     ],

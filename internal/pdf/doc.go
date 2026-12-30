@@ -6,8 +6,9 @@ package pdf
 
 import (
 	"bytes"
-	_ "embed"
+	"embed"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +20,11 @@ var notoRegular []byte
 
 //go:embed fonts/NotoSans-Bold.ttf
 var notoBold []byte
+
+// assets holds upca-logo.png once `go run ./scripts/setlogo` has been run.
+//
+//go:embed assets
+var assets embed.FS
 
 // Font is the embedded family name.
 const Font = "Noto"
@@ -148,11 +154,44 @@ func (d *Doc) Ensure(need float64) bool {
 	return false
 }
 
-// TableCol is one column of a PDF table.
+// Logo draws the UPCA logo in a square of size mm, keeping its shape. It
+// reports false, drawing nothing, when no logo file has been added.
+func (d *Doc) Logo(x, y, size float64) bool {
+	b, err := assets.ReadFile("assets/upca-logo.png")
+	if err != nil {
+		return false
+	}
+	opt := fpdf.ImageOptions{ImageType: "PNG"}
+	info := d.RegisterImageOptionsReader("upca-logo", opt, bytes.NewReader(b))
+	if info == nil || d.Err() || info.Width() <= 0 || info.Height() <= 0 {
+		return false
+	}
+	w, h := size, size
+	if info.Width() > info.Height() {
+		h = size * info.Height() / info.Width()
+	} else {
+		w = size * info.Width() / info.Height()
+	}
+	d.ImageOptions("upca-logo", x+(size-w)/2, y+(size-h)/2, w, h, false, opt, 0, "")
+	return true
+}
+
+// Dash is a figure as exports show it: "-" for zero ("0", "0.00", "+0.000")
+// and for no value, otherwise the figure itself.
+func Dash(v string) string {
+	if v == "—" || v == "–" {
+		return "-"
+	}
+	if f, err := strconv.ParseFloat(v, 64); err == nil && f == 0 {
+		return "-"
+	}
+	return v
+}
+
+// TableCol is one column of a PDF table; headings and values are centred.
 type TableCol struct {
 	Label string
 	Width float64 // mm
-	Align string  // "L", "R", "C"
 }
 
 // Table draws rows with a header that repeats at the top of every page the
@@ -173,7 +212,7 @@ func (d *Doc) Table(title string, cols []TableCol, rows [][]string, size float64
 		d.SetFillColor(Navy[0], Navy[1], Navy[2])
 		d.SetTextColor(255, 255, 255)
 		for _, c := range cols {
-			d.Cell(c.Width, rowH, c.Label, alignOr(c.Align), "", true, size)
+			d.Cell(c.Width, rowH, c.Label, "C", "", true, size)
 		}
 		d.Ln(rowH)
 		d.SetTextColor(0, 0, 0)
@@ -195,7 +234,7 @@ func (d *Doc) Table(title string, cols []TableCol, rows [][]string, size float64
 			if j < len(r) {
 				v = r[j]
 			}
-			d.Cell(c.Width, rowH, v, alignOr(c.Align), "B", fill, size)
+			d.Cell(c.Width, rowH, v, "C", "B", fill, size)
 		}
 		d.Ln(rowH)
 	}
@@ -204,13 +243,6 @@ func (d *Doc) Table(title string, cols []TableCol, rows [][]string, size float64
 		d.CellFormat(d.Usable(), rowH, "No rows match the filters.", "", 1, "L", false, 0, "")
 		d.SetTextColor(0, 0, 0)
 	}
-}
-
-func alignOr(a string) string {
-	if a == "" {
-		return "L"
-	}
-	return a
 }
 
 // Bytes renders the document.

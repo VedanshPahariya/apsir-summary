@@ -4,6 +4,7 @@ import { Save, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
+import { UpcaLogo } from "@/components/brand";
 import { Spinner } from "@/components/common/page";
 import type { Q } from "@/lib/api";
 import type { C } from "@/lib/api";
@@ -199,9 +200,12 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
       <UnsavedGuard when={!locked && isDirty(dirt)} />
       <div className={cn("overflow-hidden rounded-lg border bg-card", locked && "opacity-95")}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b px-4 pt-3 pb-2">
-          <div>
-            <div className="font-display text-xl font-bold text-brand dark:text-foreground">Uttar Pradesh Cricket Association</div>
-            <div className="text-xs text-muted-foreground">Affiliated to the Board of Control for Cricket in India</div>
+          <div className="flex items-center gap-3">
+            <UpcaLogo />
+            <div>
+              <div className="font-display text-xl font-bold text-brand dark:text-foreground">Uttar Pradesh Cricket Association</div>
+              <div className="text-xs text-muted-foreground">Affiliated to the Board of Control for Cricket in India</div>
+            </div>
           </div>
           <div className="text-sm text-muted-foreground">Match summary sheet</div>
         </div>

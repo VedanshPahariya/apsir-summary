@@ -223,21 +223,21 @@ function battingItem(sort: string) {
 
 function battingColumns(): ColumnDef<R.BattingRow, unknown>[] {
   return [
-    { header: "#", id: "rank", enableSorting: false, meta: { align: "right", width: "48px" }, cell: ({ row }) => row.index + 1 },
+    { header: "#", id: "rank", enableSorting: false, meta: { width: "48px" }, cell: ({ row }) => row.index + 1 },
     { header: "Batter", accessorKey: "player", cell: ({ row }) => <span className="font-medium">{row.original.player}</span> },
     { header: "Team", accessorKey: "team" },
-    { header: "M", accessorKey: "matches", meta: { align: "right" } },
-    { header: "Inns", accessorKey: "innings", meta: { align: "right" } },
-    { header: "NO", accessorKey: "not_outs", meta: { align: "right" } },
-    { header: "Runs", accessorKey: "runs", meta: { align: "right" }, cell: ({ row }) => <span className="font-semibold">{row.original.runs}</span> },
-    { header: "Balls", accessorKey: "balls", meta: { align: "right" } },
-    { header: "HS", accessorKey: "high_score", meta: { align: "right" } },
-    { header: "Avg", id: "avg", accessorFn: (r) => r.average.display, sortingFn: byComputed((r) => r.average), meta: { align: "right" } },
-    { header: "SR", id: "sr", accessorFn: (r) => r.strike_rate.display, sortingFn: byComputed((r) => r.strike_rate), meta: { align: "right" } },
-    { header: "50s", accessorKey: "fifties", meta: { align: "right" } },
-    { header: "100s", accessorKey: "hundreds", meta: { align: "right" } },
-    { header: "4s", accessorKey: "fours", meta: { align: "right" } },
-    { header: "6s", accessorKey: "sixes", meta: { align: "right" } },
+    { header: "M", accessorKey: "matches" },
+    { header: "Inns", accessorKey: "innings" },
+    { header: "NO", accessorKey: "not_outs" },
+    { header: "Runs", accessorKey: "runs", cell: ({ row }) => <span className="font-semibold">{row.original.runs}</span> },
+    { header: "Balls", accessorKey: "balls" },
+    { header: "HS", accessorKey: "high_score" },
+    { header: "Avg", id: "avg", accessorFn: (r) => r.average.display, sortingFn: byComputed((r) => r.average) },
+    { header: "SR", id: "sr", accessorFn: (r) => r.strike_rate.display, sortingFn: byComputed((r) => r.strike_rate) },
+    { header: "50s", accessorKey: "fifties" },
+    { header: "100s", accessorKey: "hundreds" },
+    { header: "4s", accessorKey: "fours" },
+    { header: "6s", accessorKey: "sixes" },
   ];
 }
 
@@ -286,18 +286,18 @@ function bowlingItem(sort: string) {
 
 function bowlingColumns(): ColumnDef<R.BowlingRow, unknown>[] {
   return [
-    { header: "#", id: "rank", enableSorting: false, meta: { align: "right", width: "48px" }, cell: ({ row }) => row.index + 1 },
+    { header: "#", id: "rank", enableSorting: false, meta: { width: "48px" }, cell: ({ row }) => row.index + 1 },
     { header: "Bowler", accessorKey: "player", cell: ({ row }) => <span className="font-medium">{row.original.player}</span> },
     { header: "Team", accessorKey: "team" },
-    { header: "M", accessorKey: "matches", meta: { align: "right" } },
-    { header: "Overs", id: "overs", accessorFn: (r) => r.overs.legal_balls, cell: ({ row }) => row.original.overs.overs, meta: { align: "right" } },
-    { header: "Mdns", accessorKey: "maidens", meta: { align: "right" } },
-    { header: "Runs", accessorKey: "runs", meta: { align: "right" } },
-    { header: "Wkts", accessorKey: "wickets", meta: { align: "right" }, cell: ({ row }) => <span className="font-semibold">{row.original.wickets}</span> },
-    { header: "Best", accessorKey: "best", meta: { align: "right" } },
-    { header: "Avg", id: "avg", accessorFn: (r) => r.average.display, sortingFn: byComputed((r) => r.average), meta: { align: "right" } },
-    { header: "Econ", id: "econ", accessorFn: (r) => r.economy.display, sortingFn: byComputed((r) => r.economy), meta: { align: "right" } },
-    { header: "SR", id: "sr", accessorFn: (r) => r.strike_rate.display, sortingFn: byComputed((r) => r.strike_rate), meta: { align: "right" } },
+    { header: "M", accessorKey: "matches" },
+    { header: "Overs", id: "overs", accessorFn: (r) => r.overs.legal_balls, cell: ({ row }) => row.original.overs.overs },
+    { header: "Mdns", accessorKey: "maidens" },
+    { header: "Runs", accessorKey: "runs" },
+    { header: "Wkts", accessorKey: "wickets", cell: ({ row }) => <span className="font-semibold">{row.original.wickets}</span> },
+    { header: "Best", accessorKey: "best" },
+    { header: "Avg", id: "avg", accessorFn: (r) => r.average.display, sortingFn: byComputed((r) => r.average) },
+    { header: "Econ", id: "econ", accessorFn: (r) => r.economy.display, sortingFn: byComputed((r) => r.economy) },
+    { header: "SR", id: "sr", accessorFn: (r) => r.strike_rate.display, sortingFn: byComputed((r) => r.strike_rate) },
   ];
 }
 
@@ -339,14 +339,14 @@ function fieldingItem(sort: string) {
 
 function fieldingColumns(): ColumnDef<R.FieldingRow, unknown>[] {
   return [
-    { header: "#", id: "rank", enableSorting: false, meta: { align: "right", width: "48px" }, cell: ({ row }) => row.index + 1 },
+    { header: "#", id: "rank", enableSorting: false, meta: { width: "48px" }, cell: ({ row }) => row.index + 1 },
     { header: "Fielder", accessorKey: "player", cell: ({ row }) => <span className="font-medium">{row.original.player}</span> },
     { header: "Team", accessorKey: "team" },
-    { header: "M", accessorKey: "matches", meta: { align: "right" } },
-    { header: "Dismissals", accessorKey: "dismissals", meta: { align: "right" }, cell: ({ row }) => <span className="font-semibold">{row.original.dismissals}</span> },
-    { header: "Catches", accessorKey: "catches", meta: { align: "right" } },
-    { header: "Stumpings", accessorKey: "stumpings", meta: { align: "right" } },
-    { header: "Run outs", accessorKey: "run_outs", meta: { align: "right" } },
+    { header: "M", accessorKey: "matches" },
+    { header: "Dismissals", accessorKey: "dismissals", cell: ({ row }) => <span className="font-semibold">{row.original.dismissals}</span> },
+    { header: "Catches", accessorKey: "catches" },
+    { header: "Stumpings", accessorKey: "stumpings" },
+    { header: "Run outs", accessorKey: "run_outs" },
   ];
 }
 
@@ -398,24 +398,24 @@ function teamItem(sort: string) {
 
 function teamColumns(): ColumnDef<R.StandingRow, unknown>[] {
   return [
-    { header: "#", id: "rank", enableSorting: false, meta: { align: "right", width: "48px" }, cell: ({ row }) => row.index + 1 },
+    { header: "#", id: "rank", enableSorting: false, meta: { width: "48px" }, cell: ({ row }) => row.index + 1 },
     { header: "Team", accessorKey: "team", cell: ({ row }) => <span className="font-medium">{row.original.team}</span> },
-    { header: "P", accessorKey: "played", meta: { align: "right" } },
-    { header: "W", accessorKey: "won", meta: { align: "right" }, cell: ({ row }) => <span className="font-semibold">{row.original.won}</span> },
-    { header: "L", accessorKey: "lost", meta: { align: "right" } },
-    { header: "ND", accessorKey: "no_decision", meta: { align: "right" } },
-    { header: "For", id: "for", accessorFn: (r) => r.runs_for, cell: ({ row }) => `${row.original.runs_for}/${row.original.wickets_lost} (${row.original.overs_for.overs})`, meta: { align: "right" } },
-    { header: "Against", id: "against", accessorFn: (r) => r.runs_against, cell: ({ row }) => `${row.original.runs_against}/${row.original.wickets_taken} (${row.original.overs_against.overs})`, meta: { align: "right" } },
-    { header: "Runs/over", id: "rr", accessorFn: (r) => r.run_rate.display, sortingFn: byComputed((r) => r.run_rate), meta: { align: "right" } },
+    { header: "P", accessorKey: "played" },
+    { header: "W", accessorKey: "won", cell: ({ row }) => <span className="font-semibold">{row.original.won}</span> },
+    { header: "L", accessorKey: "lost" },
+    { header: "ND", accessorKey: "no_decision" },
+    { header: "For", id: "for", accessorFn: (r) => r.runs_for, cell: ({ row }) => `${row.original.runs_for}/${row.original.wickets_lost} (${row.original.overs_for.overs})` },
+    { header: "Against", id: "against", accessorFn: (r) => r.runs_against, cell: ({ row }) => `${row.original.runs_against}/${row.original.wickets_taken} (${row.original.overs_against.overs})` },
+    { header: "Runs/over", id: "rr", accessorFn: (r) => r.run_rate.display, sortingFn: byComputed((r) => r.run_rate) },
     {
-      header: "NRR", id: "nrr", accessorFn: (r) => r.net_run_rate.display, sortingFn: byComputed((r) => r.net_run_rate), meta: { align: "right" },
+      header: "NRR", id: "nrr", accessorFn: (r) => r.net_run_rate.display, sortingFn: byComputed((r) => r.net_run_rate),
       cell: ({ row }) => {
         const t = nrrTone(row.original.net_run_rate);
         return <span className={t === "down" ? "font-semibold text-destructive" : t === "up" ? "font-semibold text-success" : "font-semibold"}>{signed(row.original.net_run_rate)}</span>;
       },
     },
-    { header: "RQ", id: "rq", accessorFn: (r) => r.run_quotient.display, sortingFn: byComputed((r) => r.run_quotient), meta: { align: "right" } },
-    { header: "Over rate", id: "or", accessorFn: (r) => r.over_rate.display, sortingFn: byComputed((r) => r.over_rate), meta: { align: "right" } },
+    { header: "RQ", id: "rq", accessorFn: (r) => r.run_quotient.display, sortingFn: byComputed((r) => r.run_quotient) },
+    { header: "Over rate", id: "or", accessorFn: (r) => r.over_rate.display, sortingFn: byComputed((r) => r.over_rate) },
   ];
 }
 
@@ -529,8 +529,8 @@ function Matches({ f }: { f: R.Filters }) {
   const gcols = (first: string): ColumnDef<R.Grouping, unknown>[] => [
     { header: first, accessorKey: "label", cell: ({ row }) => <span className="font-medium">{row.original.label}</span> },
     { header: "Category", accessorKey: "secondary" },
-    { header: "Matches", accessorKey: "matches", meta: { align: "right" } },
-    { header: "Completed", accessorKey: "completed", meta: { align: "right" } },
+    { header: "Matches", accessorKey: "matches" },
+    { header: "Completed", accessorKey: "completed" },
     { header: "First", accessorKey: "first_date", cell: ({ row }) => formatDate(row.original.first_date) },
     { header: "Last", accessorKey: "last_date", cell: ({ row }) => formatDate(row.original.last_date) },
   ];
@@ -576,7 +576,7 @@ function Players({ f, sp, setOpt }: { f: R.Filters; sp: URLSearchParams; setOpt:
   const cols = useMemo<ColumnDef<R.Count, unknown>[]>(
     () => [
       { header: dims.find((d) => d.value === dim)?.label ?? "Group", accessorKey: "label", cell: ({ row }) => <span className="font-medium">{row.original.label}</span> },
-      { header: "Players", accessorKey: "count", meta: { align: "right", width: "120px" } },
+      { header: "Players", accessorKey: "count", meta: { width: "120px" } },
     ],
     [dim],
   );
@@ -612,8 +612,8 @@ function Quality({ f }: { f: R.Filters }) {
       { header: "Date", accessorKey: "match_date", cell: ({ row }) => formatDate(row.original.match_date), meta: { width: "120px" } },
       { header: "Match", accessorKey: "title", cell: ({ row }) => <span className="font-medium">{row.original.title}</span> },
       { header: "Status", accessorKey: "status", cell: ({ row }) => statusLabel[row.original.status] ?? row.original.status },
-      { header: "Warnings", accessorKey: "warnings", meta: { align: "right" } },
-      { header: "Unsynced", accessorKey: "pending_changes", meta: { align: "right" } },
+      { header: "Warnings", accessorKey: "warnings" },
+      { header: "Unsynced", accessorKey: "pending_changes" },
       {
         header: "Issues",
         id: "issues",

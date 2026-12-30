@@ -100,7 +100,7 @@ export function FooterBlock({ result, officials, onResult, onOfficials, teams, p
             <LineInput
               aria-label="Margin"
               inputMode="numeric"
-              className="w-16 shrink-0 text-right tabular"
+              className="w-16 shrink-0 text-center tabular"
               disabled={locked || !allowsMargin}
               value={result.win_margin ?? ""}
               aria-invalid={!!re("win_margin") || undefined}

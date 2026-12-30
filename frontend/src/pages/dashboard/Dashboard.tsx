@@ -216,20 +216,20 @@ export default function Dashboard() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Batter</TableHead>
-                      <TableHead className="text-right">Inns</TableHead>
-                      <TableHead className="text-right">HS</TableHead>
-                      <TableHead className="text-right">Avg</TableHead>
-                      <TableHead className="text-right">SR</TableHead>
+                      <TableHead>Inns</TableHead>
+                      <TableHead>HS</TableHead>
+                      <TableHead>Avg</TableHead>
+                      <TableHead>SR</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {(bat.data ?? []).map((b) => (
                       <TableRow key={b.player_id}>
                         <TableCell className="font-medium">{b.player}</TableCell>
-                        <TableCell className="tabular text-right">{b.innings}</TableCell>
-                        <TableCell className="tabular text-right">{b.high_score}</TableCell>
-                        <TableCell className="tabular text-right">{b.average.display}</TableCell>
-                        <TableCell className="tabular text-right">{b.strike_rate.display}</TableCell>
+                        <TableCell className="tabular">{b.innings}</TableCell>
+                        <TableCell className="tabular">{b.high_score}</TableCell>
+                        <TableCell className="tabular">{b.average.display}</TableCell>
+                        <TableCell className="tabular">{b.strike_rate.display}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -262,20 +262,20 @@ export default function Dashboard() {
                   <TableHeader>
                     <TableRow>
                       <TableHead>Bowler</TableHead>
-                      <TableHead className="text-right">Overs</TableHead>
-                      <TableHead className="text-right">Best</TableHead>
-                      <TableHead className="text-right">Avg</TableHead>
-                      <TableHead className="text-right">Econ</TableHead>
+                      <TableHead>Overs</TableHead>
+                      <TableHead>Best</TableHead>
+                      <TableHead>Avg</TableHead>
+                      <TableHead>Econ</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {(bowl.data ?? []).map((b) => (
                       <TableRow key={b.player_id}>
                         <TableCell className="font-medium">{b.player}</TableCell>
-                        <TableCell className="tabular text-right">{b.overs.overs}</TableCell>
-                        <TableCell className="tabular text-right">{b.best}</TableCell>
-                        <TableCell className="tabular text-right">{b.average.display}</TableCell>
-                        <TableCell className="tabular text-right">{b.economy.display}</TableCell>
+                        <TableCell className="tabular">{b.overs.overs}</TableCell>
+                        <TableCell className="tabular">{b.best}</TableCell>
+                        <TableCell className="tabular">{b.average.display}</TableCell>
+                        <TableCell className="tabular">{b.economy.display}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

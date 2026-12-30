@@ -52,7 +52,7 @@ export function NumCell({ value, onValue, overs, invalid, title, r, c, className
       autoComplete="off"
       onKeyDown={gridKeys}
       onChange={(e) => onValue(e.target.value.replace(overs ? /[^\d.]/g : /[^\d]/g, ""))}
-      className={cn("sheet-cell text-right tabular", invalid && "sheet-cell-invalid", className)}
+      className={cn("sheet-cell tabular", invalid && "sheet-cell-invalid", className)}
     />
   );
 }
@@ -81,7 +81,7 @@ export function SelectCell({ value, onValue, children, invalid, title, disabled,
       aria-invalid={invalid || undefined}
       onKeyDown={gridKeys}
       onChange={(e) => onValue(e.target.value)}
-      className={cn("sheet-cell cursor-pointer pr-0", !value && "text-muted-foreground", invalid && "sheet-cell-invalid", className)}
+      className={cn("sheet-cell cursor-pointer px-0", !value && "text-muted-foreground", invalid && "sheet-cell-invalid", className)}
     >
       {children}
     </select>
