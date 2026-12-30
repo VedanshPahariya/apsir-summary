@@ -65,6 +65,23 @@ func (k *Kernel) SyncNow(ctx context.Context) error {
 	return nil
 }
 
+// SyncReference brings a reference value just saved on the server to this
+// computer. The lists are read directly, so waiting uploads or a cycle already
+// running cannot hold it back; the ordinary sync is the fallback.
+func (k *Kernel) SyncReference(ctx context.Context) error {
+	u, err := k.User()
+	if err != nil {
+		return err
+	}
+	err = u.Sync.RefreshReference(ctx)
+	if err == nil {
+		k.NudgeSync()
+		return nil
+	}
+	k.Log.Warn("reference lists not refreshed after a save", "err", err.Error())
+	return k.SyncNow(ctx)
+}
+
 // afterCycle publishes READY vs READY_OFFLINE when connectivity changed.
 func (k *Kernel) afterCycle(u *UserSession) {
 	st := k.AuthState().State

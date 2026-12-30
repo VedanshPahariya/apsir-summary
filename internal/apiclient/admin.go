@@ -2,6 +2,7 @@ package apiclient
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -290,6 +291,23 @@ func (c *Client) AdminTransferOwnership(ctx context.Context, resourceType, resou
 }
 
 // ── Reference data ──────────────────────────────────────────────────────
+
+// Reference is GET /reference: every reference list, active and inactive, by
+// table name. Anything in the answer that is not a list of rows is left out.
+func (c *Client) Reference(ctx context.Context) (map[string][]map[string]any, error) {
+	var raw map[string]json.RawMessage
+	if _, err := c.Do(ctx, Request{Method: http.MethodGet, Path: "/reference", Auth: true, Idempotent: true}, &raw); err != nil {
+		return nil, err
+	}
+	out := map[string][]map[string]any{}
+	for k, v := range raw {
+		var rows []map[string]any
+		if json.Unmarshal(v, &rows) == nil {
+			out[k] = rows
+		}
+	}
+	return out, nil
+}
 
 // AdminCreateReference is POST /admin/reference/{type} (type in URL form, e.g. "player-types").
 func (c *Client) AdminCreateReference(ctx context.Context, typ string, fields map[string]any) (map[string]any, error) {

@@ -47,14 +47,16 @@ type Config struct {
 type Engine struct {
 	cfg        Config
 	staleFlush bool // a match flush waits for the next pull (cycle goroutine only)
-	run        sync.Mutex
-	mu         sync.Mutex
-	state      string // syncing while a cycle runs
-	failed     bool
-	cycles     int
-	upgrade    string
-	offline    bool
-	needStatus bool
+	// referenceAt is when a cycle last compared the reference lists (cycle goroutine only).
+	referenceAt time.Time
+	run         sync.Mutex
+	mu          sync.Mutex
+	state       string // syncing while a cycle runs
+	failed      bool
+	cycles      int
+	upgrade     string
+	offline     bool
+	needStatus  bool
 }
 
 // New builds an engine.
@@ -112,13 +114,21 @@ func (e *Engine) cycle(ctx context.Context) error {
 		return err
 	}
 	for attempt := 0; attempt < 2; attempt++ {
-		if err := e.pushAll(ctx); err != nil {
-			return err
-		}
-		if err := e.flushMatches(ctx); err != nil {
-			return err
+		// An upload the server cannot take must not stop downloads, or one bad
+		// match would keep new zones, teams and players away for good. Unsent
+		// changes are safe: pulled rows are rebased around them.
+		upErr := e.upload(ctx)
+		if upErr != nil && !canStillPull(upErr) {
+			return upErr
 		}
 		err := e.pullAll(ctx)
+		if upErr != nil {
+			if err == nil {
+				e.refreshReferenceIfDue(ctx)
+				e.ack(ctx)
+			}
+			return upErr // still reported; the next cycle sends it again
+		}
 		if errors.Is(err, errCursorExpired) {
 			// Push is done; start over with a fresh snapshot (§7.5).
 			if err := e.resetSnapshot(ctx); err != nil {
@@ -139,6 +149,7 @@ func (e *Engine) cycle(ctx context.Context) error {
 		}
 		break
 	}
+	e.refreshReferenceIfDue(ctx)
 	e.ack(ctx)
 	e.mu.Lock()
 	e.cycles++
@@ -149,6 +160,21 @@ func (e *Engine) cycle(ctx context.Context) error {
 		e.status(ctx)
 	}
 	return nil
+}
+
+// upload sends everything waiting: records first, then matches.
+func (e *Engine) upload(ctx context.Context) error {
+	if err := e.pushAll(ctx); err != nil {
+		return err
+	}
+	return e.flushMatches(ctx)
+}
+
+// canStillPull reports whether a failed upload says nothing about the
+// connection, the session, the app version or the request rate.
+func canStillPull(err error) bool {
+	ae := apiclient.AsAPI(err)
+	return ae != nil && ae.Status != 401 && ae.Status != 429 && ae.Code != "CLIENT_UPGRADE_REQUIRED"
 }
 
 func (e *Engine) prepare(ctx context.Context) error {

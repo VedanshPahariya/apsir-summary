@@ -42,7 +42,7 @@ export async function addDistrict(typed: string, wait = (ms: number) => new Prom
     // Already on the server but not here yet: a sync brings it.
     if (refused.code !== "VALIDATION_FAILED") throw refused;
   }
-  // CreateReference syncs, but not when another sync is already running.
+  // CreateReference normally brings it here at once; if not, sync and look again.
   for (let i = 0; i < 4; i++) {
     const id = await usable();
     if (id) return id;

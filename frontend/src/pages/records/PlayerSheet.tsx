@@ -11,7 +11,7 @@ import { SimpleSelect } from "@/components/common/select";
 import { PlayerService, type C } from "@/lib/api";
 import type { AppError } from "@/lib/apperror";
 import { useAction, useApi } from "@/lib/query";
-import { toOptions, useReference } from "@/lib/refdata";
+import { toOptions, useReference, zoneForDistrict } from "@/lib/refdata";
 
 const empty: C.PlayerInput = {
   name: "", district_id: "", zone_id: null, player_type_id: "", batting_style_id: null, bowling_type_ids: [], age: 18, date_of_birth: null,
@@ -70,7 +70,7 @@ export function PlayerSheet({ id, open, onOpenChange }: { id: string | null; ope
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="District" error={errorFor(err, "district_id")} required>
-              <DistrictSelect options={toOptions(ref.data?.districts)} value={f.district_id} onChange={(v) => set("district_id", v ?? "")} invalid={!!errorFor(err, "district_id")} />
+              <DistrictSelect options={toOptions(ref.data?.districts)} value={f.district_id} onChange={(v) => setF((x) => ({ ...x, district_id: v ?? "", zone_id: zoneForDistrict(ref.data, x.district_id, v ?? "", x.zone_id) }))} invalid={!!errorFor(err, "district_id")} />
             </Field>
             <Field label="Zone" error={errorFor(err, "zone_id")}>
               <SimpleSelect options={toOptions(ref.data?.zones)} value={f.zone_id} onChange={(v) => set("zone_id", v)} placeholder="No zone" noneLabel="No zone" />

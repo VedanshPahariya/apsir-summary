@@ -275,7 +275,22 @@ func refType(t string) (string, error) {
 	return u, nil
 }
 
-// CreateReference adds a reference value; a sync brings it to every device.
+// savedReference brings a saved value to this computer. The save itself
+// succeeded, so a failure is not an error: it is returned as "sync_error"
+// for the screen to show.
+func (s *AdminService) savedReference(ctx context.Context, m map[string]any) map[string]any {
+	if m == nil {
+		m = map[string]any{}
+	}
+	if err := s.k.SyncReference(ctx); err != nil {
+		m["sync_error"] = apperr.From(err).Message
+	}
+	return m
+}
+
+// CreateReference adds a reference value and brings it to this computer;
+// other devices get it on their next sync. "sync_error" is set when it was
+// saved but could not be downloaded yet.
 // Example: AdminService.CreateReference("zones", {zone_name: "West", code: "W"}) → {id}
 func (s *AdminService) CreateReference(ctx context.Context, typ string, fields map[string]any) (map[string]any, error) {
 	if err := s.guard(); err != nil {
@@ -286,10 +301,10 @@ func (s *AdminService) CreateReference(ctx context.Context, typ string, fields m
 		return nil, err
 	}
 	m, err := s.k.API.AdminCreateReference(ctx, u, fields)
-	if err == nil {
-		_ = s.k.SyncNow(ctx)
+	if err != nil {
+		return nil, apiFail(err)
 	}
-	return m, apiFail(err)
+	return s.savedReference(ctx, m), nil
 }
 
 // UpdateReference edits a reference value (code is immutable).
@@ -303,10 +318,10 @@ func (s *AdminService) UpdateReference(ctx context.Context, typ, id string, vers
 		return nil, err
 	}
 	m, err := s.k.API.AdminUpdateReference(ctx, u, id, version, fields)
-	if err == nil {
-		_ = s.k.SyncNow(ctx)
+	if err != nil {
+		return nil, apiFail(err)
 	}
-	return m, apiFail(err)
+	return s.savedReference(ctx, m), nil
 }
 
 // SetReferenceActive activates or deactivates a reference value (no delete).
@@ -322,7 +337,7 @@ func (s *AdminService) SetReferenceActive(ctx context.Context, typ, id string, a
 	if err := s.k.API.AdminSetReferenceActive(ctx, u, id, active); err != nil {
 		return apiFail(err)
 	}
-	return s.k.SyncNow(ctx)
+	return s.k.SyncReference(ctx)
 }
 
 // ── review queue ────────────────────────────────────────────────────────

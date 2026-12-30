@@ -39,6 +39,10 @@ type fakeServer struct {
 	// firstResults replays the first result per mutation id, like the real
 	// server's idempotency store: a retry must use a new mutation id.
 	firstResults map[string]map[string]any
+	// failPath answers a server error (failStatus) for paths with this prefix.
+	failPath   string
+	failStatus int
+	reference  map[string]any // GET /reference
 }
 
 func newFake(t *testing.T) *fakeServer {
@@ -68,6 +72,11 @@ func (f *fakeServer) handle(w http.ResponseWriter, r *http.Request) {
 	f.calls = append(f.calls, r.Method+" "+path)
 	f.mu.Unlock()
 	switch {
+	case f.failPath != "" && strings.HasPrefix(path, f.failPath):
+		w.WriteHeader(f.failStatus)
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": map[string]any{"code": "SERVER_ERROR", "message": "Server error."}})
+	case path == "/reference":
+		f.ok(w, f.reference, nil)
 	case path == "/sync/push":
 		f.mu.Lock()
 		f.pushes = append(f.pushes, body)
@@ -488,5 +497,84 @@ func TestDeleteInUseDefersAndRetries(t *testing.T) {
 	f.mu.Unlock()
 	if !gone {
 		t.Fatal("server never received the team delete")
+	}
+}
+
+// Something the server cannot take must not stop downloads: a new zone still
+// arrives while the upload keeps failing, and the failure is still reported.
+func TestFailedUploadStillDownloads(t *testing.T) {
+	ctx := context.Background()
+	for name, tc := range map[string]struct {
+		path   string
+		status int
+		want   int
+	}{
+		"player push fails":  {"/sync/push", 500, 1},
+		"match upload fails": {"/matches", 500, 1},
+		"signed out":         {"/sync/push", 401, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, env, e, f := setup(t, true)
+			if _, err := sample.Enter(ctx, env, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)); err != nil {
+				t.Fatal(err)
+			}
+			waiting := count(t, db, "SELECT count(*) FROM players")
+			f.failPath, f.failStatus = tc.path, tc.status
+			zone := "0193b5e8-7c1a-7f00-8000-0000000000f1"
+			f.pulls = []apiclient.PullPage{{NextCursor: 50, ServerSeq: 50, Changes: []apiclient.Change{
+				{Seq: 50, Type: "zones", ID: zone, Op: "upsert", Version: 1, Record: map[string]any{"id": zone, "zone_name": "West", "code": "WEST", "is_active": true, "version": 1}}}}}
+			if err := e.Cycle(ctx); err == nil {
+				t.Fatal("the failed upload was not reported")
+			}
+			if n := count(t, db, "SELECT count(*) FROM zones WHERE id = ? AND is_active = 1", zone); n != tc.want {
+				t.Fatalf("zone rows = %d, want %d", n, tc.want)
+			}
+			if n := count(t, db, "SELECT count(*) FROM players"); n != waiting {
+				t.Fatalf("players %d, want %d", n, waiting)
+			}
+			// Once the server recovers, everything waiting is sent.
+			f.failPath = ""
+			if err := e.Cycle(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if n := count(t, db, "SELECT count(*) FROM outbox WHERE status NOT IN ('applied', 'cancelled')"); n != 0 {
+				t.Fatalf("%d changes still waiting", n)
+			}
+		})
+	}
+}
+
+// Reference values the pull never delivered arrive from GET /reference, with
+// uploads failing and without touching rows that are already current.
+func TestRefreshReference(t *testing.T) {
+	ctx := context.Background()
+	db, _, e, f := setup(t, false)
+	zone, dist := "0193b5e8-7c1a-7f00-8000-0000000000f1", "0193b5e8-7c1a-7f00-8000-0000000000f2"
+	zoneRow := map[string]any{"id": zone, "zone_name": "West", "code": "WEST", "is_active": true, "sort_order": 1, "version": 2}
+	f.reference = map[string]any{"generated_at": "2026-12-30T10:00:00Z",
+		"districts": []map[string]any{{"id": dist, "name": "Etah", "code": "ETAH", "zone_id": zone, "is_active": true, "version": 1}},
+		"zones":     []map[string]any{zoneRow}}
+	f.failPath, f.failStatus = "/sync", 500
+	if err := e.RefreshReference(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, db, "SELECT count(*) FROM districts d JOIN zones z ON z.id = d.zone_id WHERE z.zone_name = 'West' AND z.is_active = 1"); n != 1 {
+		t.Fatal("zone and district not stored")
+	}
+	// Renamed and turned off on the server; an older copy is ignored.
+	zoneRow["zone_name"], zoneRow["is_active"], zoneRow["version"] = "West Zone", false, 3
+	if err := e.RefreshReference(ctx); err != nil {
+		t.Fatal(err)
+	}
+	zoneRow["zone_name"], zoneRow["version"] = "Old", 1
+	if err := e.RefreshReference(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, db, "SELECT count(*) FROM zones WHERE zone_name = 'West Zone' AND is_active = 0 AND version = 3"); n != 1 {
+		t.Fatal("zone update not applied")
+	}
+	f.reference = map[string]any{}
+	if err := e.RefreshReference(ctx); err == nil {
+		t.Fatal("an unusable answer must be reported so the caller syncs instead")
 	}
 }

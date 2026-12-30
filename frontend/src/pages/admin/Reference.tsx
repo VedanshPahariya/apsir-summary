@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Plus } from "lucide-react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -55,7 +56,13 @@ export default function Reference() {
       if (!d.id) fields.code = d.code.trim().toUpperCase();
       return d.id ? AdminService.UpdateReference(type, d.id, 0, fields) : AdminService.CreateReference(type, fields);
     },
-    { success: "Saved. Every device receives it on its next sync.", onSuccess: () => setDraft(null) },
+    {
+      onSuccess: (r) => {
+        setDraft(null);
+        if (r?.sync_error) toast.warning(`Saved on the server, but this computer has not received it yet: ${r.sync_error}`);
+        else toast.success("Saved. Other devices receive it on their next sync.");
+      },
+    },
   );
   const cols = useMemo<ColumnDef<Q.RefItem, unknown>[]>(
     () => [

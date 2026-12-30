@@ -17,6 +17,18 @@ export function toOptions(items: Q.RefItem[] | null | undefined): Option[] {
   return (items ?? []).map((i) => ({ value: i.id, label: i.name, hint: i.code || undefined }));
 }
 
+/** zoneForDistrict is the zone a player's form shows after its district
+ *  changes: the new district's own zone, unless the zone on the form is one
+ *  the previous district did not fill in. Turned-off zones are never offered. */
+export function zoneForDistrict(ref: Pick<Q.ReferenceData, "districts" | "zones"> | undefined, from: string, to: string, zoneId: string | null): string | null {
+  const zoneOf = (id: string) => {
+    const z = ref?.districts?.find((d) => d.id === id)?.flags?.zone_id;
+    return ref?.zones?.find((x) => x.id === z)?.id ?? null;
+  };
+  if (!to || (zoneId && zoneId !== zoneOf(from))) return zoneId;
+  return zoneOf(to);
+}
+
 const bigList = { q: "", filters: {}, sort: "", cursor: "", limit: 200 };
 
 export function useTournamentOptions() {

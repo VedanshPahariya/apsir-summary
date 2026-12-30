@@ -121,7 +121,7 @@ Client code: `internal/apiclient` (envelope, `APIError`, retries, one refresh on
 | `DELETE /players/{id}` | not used: local edits go through `/sync/push` or the section flush |
 | `PUT /players/{id}/bowling-types` | not used: local edits go through `/sync/push` or the section flush |
 | `GET /players/{id}/history` | `Client.History` → `MasterService.History` |
-| `GET /reference` | not used: data is read from the local database (snapshot + pull) |
+| `GET /reference` | `Client.Reference`: right after a reference value is saved, and every 30 minutes in a sync cycle |
 | `GET /zones` | not used: data is read from the local database (snapshot + pull) |
 | `GET /districts` | not used: data is read from the local database (snapshot + pull) |
 | `GET /competition-categories` | not used: data is read from the local database (snapshot + pull) |
