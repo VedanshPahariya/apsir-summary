@@ -216,7 +216,7 @@ export function HeaderBlock({ value, onChange, err, locked, teamsLocked }: {
           <LineInput
             id="h-overs"
             inputMode="numeric"
-            className="text-right tabular"
+            className="tabular"
             disabled={locked}
             value={f.overs_per_innings ?? ""}
             aria-invalid={!!e("overs_per_innings") || undefined}

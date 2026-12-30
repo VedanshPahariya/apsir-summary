@@ -35,7 +35,7 @@ export interface DataTableProps<T> {
 }
 
 /**
- * DataTable: sortable columns (on the loaded rows), column visibility,
+ * DataTable: centred, sortable columns (on the loaded rows), column visibility,
  * keyboard-reachable rows, and keyset "Load more" for long lists.
  */
 export function DataTable<T>(p: DataTableProps<T>) {
@@ -83,18 +83,18 @@ export function DataTable<T>(p: DataTableProps<T>) {
               {table.getHeaderGroups().map((hg) => (
                 <TableRow key={hg.id} className="hover:bg-transparent">
                   {hg.headers.map((h) => {
-                    const meta = h.column.columnDef.meta as { align?: "right" | "center"; width?: string } | undefined;
+                    const meta = h.column.columnDef.meta as { width?: string } | undefined;
                     const sorted = h.column.getIsSorted();
                     return (
                       <TableHead
                         key={h.id}
                         style={{ width: meta?.width }}
-                        className={cn("h-9 text-xs font-semibold uppercase tracking-wide text-muted-foreground", meta?.align === "right" && "text-right")}
+                        className="h-9 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
                         aria-sort={sorted ? (sorted === "asc" ? "ascending" : "descending") : undefined}
                       >
                         {h.isPlaceholder ? null : h.column.getCanSort() ? (
                           <button
-                            className={cn("inline-flex items-center gap-1 hover:text-foreground", meta?.align === "right" && "flex-row-reverse")}
+                            className="inline-flex items-center gap-1 hover:text-foreground"
                             onClick={h.column.getToggleSortingHandler()}
                           >
                             {flexRender(h.column.columnDef.header, h.getContext())}
@@ -118,14 +118,11 @@ export function DataTable<T>(p: DataTableProps<T>) {
                   onKeyDown={p.onRowClick ? (e) => e.key === "Enter" && p.onRowClick?.(row.original) : undefined}
                   className={cn(p.onRowClick && "cursor-pointer", p.rowClassName?.(row.original))}
                 >
-                  {row.getVisibleCells().map((cell) => {
-                    const meta = cell.column.columnDef.meta as { align?: "right" | "center" } | undefined;
-                    return (
-                      <TableCell key={cell.id} className={cn(p.dense ? "py-1.5" : "py-2", meta?.align === "right" && "tabular text-right")}>
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </TableCell>
-                    );
-                  })}
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell key={cell.id} className={cn("tabular", p.dense ? "py-1.5" : "py-2")}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </TableCell>
+                  ))}
                 </TableRow>
               ))}
             </TableBody>

@@ -129,7 +129,7 @@ export default function TeamDetail() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-14 text-right">Slot</TableHead>
+                  <TableHead className="w-14">Slot</TableHead>
                   <TableHead>Player</TableHead>
                   <TableHead className="w-48">Default role</TableHead>
                   <TableHead className="w-12" />
@@ -138,7 +138,7 @@ export default function TeamDetail() {
               <TableBody>
                 {roster.map((r) => (
                   <TableRow key={r.id}>
-                    <TableCell className="tabular text-right text-muted-foreground">{r.slot}</TableCell>
+                    <TableCell className="tabular text-muted-foreground">{r.slot}</TableCell>
                     <TableCell className="font-medium">
                       {r.player.name} <SyncMark state={r.sync_state} compact />
                     </TableCell>

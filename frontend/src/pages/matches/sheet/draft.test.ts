@@ -5,10 +5,15 @@ import {
   bowlingInput,
   diff,
   firstBattingTeam,
+  followMatchTime,
   fowInput,
+  inningsHasContent,
   inningsMetaInput,
   isDirty,
+  milestoneColumns,
+  milestoneOpen,
   playersNeeded,
+  teamConflict,
   teamMilestonesInput,
   type SheetDraft,
 } from "./draft";
@@ -36,7 +41,7 @@ describe("scoresheet draft", () => {
   it("sends only rows with a player, numbered in card order", () => {
     const d = sheet();
     const inn = d.innings[0];
-    inn.batting[0] = { ...inn.batting[0], player: p("p1"), runs: "64", balls: "51", fours: "7", m50: { minutes: "70", balls: "41" } };
+    inn.batting[0] = { ...inn.batting[0], player: p("p1"), runs: "64", balls: "51", fours: "7", milestones: { 50: { minutes: "70", balls: "41" } } };
     inn.batting[2] = { ...inn.batting[2], player: p("p3"), runs: "" };
     const out = battingInput(inn);
     expect(out.rows).toEqual([0, 2]);
@@ -110,5 +115,54 @@ describe("scoresheet draft", () => {
     const x = diff(base, d);
     expect([...x.innings[0]]).toEqual(["batting"]);
     expect(x.header).toBe(false);
+  });
+
+  it("fills the first innings start from the match time until it is changed", () => {
+    let inn = sheet().innings[0];
+    inn = followMatchTime(inn, null, "09:03"); // half-typed time
+    inn = followMatchTime(inn, "09:03", "09:30");
+    expect(inn.meta.startedAt).toBe("09:30");
+    inn = { ...inn, meta: { ...inn.meta, startedAt: "09:45" } };
+    expect(followMatchTime(inn, "09:30", "10:00").meta.startedAt).toBe("09:45");
+  });
+
+  it("does not start the first innings from the match time alone", () => {
+    const d = sheet();
+    d.header.match_time = "09:30";
+    d.innings[0].meta.startedAt = "09:30";
+    expect(inningsHasContent(d.innings[0], "09:30")).toBe(false);
+    expect(inningsMetaInput(d.innings[0], "09:30").status).toBe("not_started");
+    d.innings[0].meta.startedAt = "09:45";
+    expect(inningsHasContent(d.innings[0], "09:30")).toBe(true);
+    d.innings[0].meta.startedAt = "09:30";
+    d.innings[0].batting[0].player = p("p1");
+    expect(inningsMetaInput(d.innings[0], "09:30")).toMatchObject({ status: "in_progress", started_at: "09:30" });
+  });
+
+  it("opens 150 and 200 only when a batter reaches them", () => {
+    const row = { ...sheet().innings[0].batting[0], player: p("p1") };
+    expect(milestoneColumns([{ ...row, runs: "149" }])).toEqual([50, 100]);
+    expect(milestoneColumns([{ ...row, runs: "150" }])).toEqual([50, 100, 150]);
+    expect(milestoneColumns([{ ...row, runs: "64" }, { ...row, runs: "203" }])).toEqual([50, 100, 150, 200]);
+    expect(milestoneOpen({ ...row, runs: "150" }, 200)).toBe(false);
+    // Runs corrected down: what was written stays visible so it can be cleared.
+    expect(milestoneColumns([{ ...row, runs: "90", milestones: { 150: { minutes: "", balls: "99" } } }])).toEqual([50, 100, 150]);
+  });
+
+  it("sends every milestone with a value in order", () => {
+    const inn = sheet().innings[0];
+    inn.batting[0] = { ...inn.batting[0], player: p("p1"), runs: "210", milestones: { 200: { minutes: "", balls: "120" }, 50: { minutes: "40", balls: "30" }, 150: { minutes: "", balls: "" } } };
+    expect(battingInput(inn).entries[0].milestones).toEqual([
+      { milestone_runs: 50, minutes: 40, balls: 30 },
+      { milestone_runs: 200, minutes: null, balls: 120 },
+    ]);
+  });
+
+  it("questions a player of the opposing team", () => {
+    const x = { own: ["o1"], other: ["x1"], otherRoster: ["x1", "x2", "o1"] };
+    expect(teamConflict("x1", x)).toBe("other-side");
+    expect(teamConflict("x2", x)).toBe("other-roster");
+    expect(teamConflict("o1", x)).toBe("none"); // already accepted for this side
+    expect(teamConflict("new", x)).toBe("none");
   });
 });

@@ -218,7 +218,7 @@ func pdfMeta(s base, u *app.UserSession) pdf.Meta {
 	if set.Status == formulas.Provisional {
 		fs += " (provisional)"
 	}
-	m := pdf.Meta{Generated: time.Now(), AppVersion: app.Version, FormulaSet: fs}
+	m := pdf.Meta{Generated: time.Now(), AppVersion: app.Version, FormulaSet: fs, Theme: s.k.Settings.Get().Theme}
 	var last *string
 	_ = u.DB.Reader().QueryRow("SELECT last_success_at FROM sync_state WHERE id = 1").Scan(&last)
 	if last != nil {
@@ -283,7 +283,8 @@ func (s *ExportService) SuggestedFileName(ctx context.Context, matchID string) (
 	return pdf.FileName(sc), nil
 }
 
-// ExportMatchPDF renders the UPCA scorecard PDF offline and saves it.
+// ExportMatchPDF renders the match as the UPCA scoresheet, laid out like the
+// on-screen form and in its theme colours, offline, and saves it.
 // Example: ExportService.ExportMatchPDF("<match>") → {path: "C:\\…\\UPCA_Match_….pdf"} or {cancelled: true}
 func (s *ExportService) ExportMatchPDF(ctx context.Context, matchID string) (ExportResult, error) {
 	u, err := s.user()

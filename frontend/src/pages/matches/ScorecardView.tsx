@@ -69,33 +69,33 @@ function InningsBlock({ iv }: { iv: Q.InningsView }) {
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/30 text-xs">
-                <TableHead className="w-8 text-right">#</TableHead>
+                <TableHead className="w-8">#</TableHead>
                 <TableHead>Batter</TableHead>
                 <TableHead>How out</TableHead>
                 <TableHead>Fielder</TableHead>
                 <TableHead>Bowler</TableHead>
-                <TableHead className="text-right">R</TableHead>
-                <TableHead className="text-right">Min</TableHead>
-                <TableHead className="text-right">Balls</TableHead>
-                <TableHead className="text-right">4s</TableHead>
-                <TableHead className="text-right">6s</TableHead>
-                <TableHead className="text-right">SR</TableHead>
+                <TableHead>R</TableHead>
+                <TableHead>Min</TableHead>
+                <TableHead>Balls</TableHead>
+                <TableHead>4s</TableHead>
+                <TableHead>6s</TableHead>
+                <TableHead>SR</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {batting.map((b) => (
                 <TableRow key={b.id} className={cn(b.did_not_bat && "text-muted-foreground")}>
-                  <TableCell className="tabular text-right">{b.batting_position}</TableCell>
+                  <TableCell className="tabular">{b.batting_position}</TableCell>
                   <TableCell className="font-medium">{b.player.name}</TableCell>
                   <TableCell>{b.did_not_bat ? <span className="italic">did not bat</span> : (b.how_out?.name ?? "—")}</TableCell>
                   <TableCell>{b.fielder?.name ?? (b.fielder_name ? `${b.fielder_name} (sub)` : "—")}</TableCell>
                   <TableCell>{b.bowler?.name ?? "—"}</TableCell>
-                  <TableCell className="tabular text-right font-semibold">{b.did_not_bat ? "" : b.runs}</TableCell>
-                  <TableCell className="tabular text-right">{d(b.minutes)}</TableCell>
-                  <TableCell className="tabular text-right">{d(b.balls)}</TableCell>
-                  <TableCell className="tabular text-right">{b.did_not_bat ? "" : b.fours}</TableCell>
-                  <TableCell className="tabular text-right">{b.did_not_bat ? "" : b.sixes}</TableCell>
-                  <TableCell className="tabular text-right text-muted-foreground">{b.did_not_bat ? "" : b.strike_rate.display}</TableCell>
+                  <TableCell className="tabular font-semibold">{b.did_not_bat ? "" : b.runs}</TableCell>
+                  <TableCell className="tabular">{d(b.minutes)}</TableCell>
+                  <TableCell className="tabular">{d(b.balls)}</TableCell>
+                  <TableCell className="tabular">{b.did_not_bat ? "" : b.fours}</TableCell>
+                  <TableCell className="tabular">{b.did_not_bat ? "" : b.sixes}</TableCell>
+                  <TableCell className="tabular text-muted-foreground">{b.did_not_bat ? "" : b.strike_rate.display}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -170,7 +170,7 @@ function InningsBlock({ iv }: { iv: Q.InningsView }) {
                     ["Over", (f: Q.FOWView) => f.over?.overs ?? "—"],
                   ].map(([label, fn], ri) => (
                     <tr key={label as string} className={cn(ri === 0 && "bg-muted/50 font-semibold")}>
-                      <th className="w-20 border px-2 py-1 text-left text-xs font-semibold text-muted-foreground">{label as string}</th>
+                      <th className="w-20 border px-2 py-1 text-xs font-semibold text-muted-foreground">{label as string}</th>
                       {(iv.fall_of_wickets ?? []).map((f) => (
                         <td key={f.id} className="tabular border px-2 py-1" title={ri === 2 ? f.outgoing_player?.name : undefined}>
                           {(fn as (f: Q.FOWView) => React.ReactNode)(f)}
@@ -188,13 +188,13 @@ function InningsBlock({ iv }: { iv: Q.InningsView }) {
           <TableHeader>
             <TableRow className="bg-muted/30 text-xs">
               <TableHead>Bowler</TableHead>
-              <TableHead className="text-right">O</TableHead>
-              <TableHead className="text-right">M</TableHead>
-              <TableHead className="text-right">R</TableHead>
-              <TableHead className="text-right">W</TableHead>
-              <TableHead className="text-right">WD</TableHead>
-              <TableHead className="text-right">NO</TableHead>
-              <TableHead className="text-right">Econ</TableHead>
+              <TableHead>O</TableHead>
+              <TableHead>M</TableHead>
+              <TableHead>R</TableHead>
+              <TableHead>W</TableHead>
+              <TableHead>WD</TableHead>
+              <TableHead>NO</TableHead>
+              <TableHead>Econ</TableHead>
               <TableHead>Bowler type</TableHead>
             </TableRow>
           </TableHeader>
@@ -202,13 +202,13 @@ function InningsBlock({ iv }: { iv: Q.InningsView }) {
             {(iv.bowling ?? []).map((b) => (
               <TableRow key={b.id}>
                 <TableCell className="font-medium">{b.player.name}</TableCell>
-                <TableCell className="tabular text-right">{b.overs.overs}</TableCell>
-                <TableCell className="tabular text-right">{b.maidens}</TableCell>
-                <TableCell className="tabular text-right">{b.runs_conceded}</TableCell>
-                <TableCell className="tabular text-right font-semibold">{b.wickets}</TableCell>
-                <TableCell className="tabular text-right">{b.wides}</TableCell>
-                <TableCell className="tabular text-right">{b.no_balls}</TableCell>
-                <TableCell className="tabular text-right text-muted-foreground">{b.economy.display}</TableCell>
+                <TableCell className="tabular">{b.overs.overs}</TableCell>
+                <TableCell className="tabular">{b.maidens}</TableCell>
+                <TableCell className="tabular">{b.runs_conceded}</TableCell>
+                <TableCell className="tabular font-semibold">{b.wickets}</TableCell>
+                <TableCell className="tabular">{b.wides}</TableCell>
+                <TableCell className="tabular">{b.no_balls}</TableCell>
+                <TableCell className="tabular text-muted-foreground">{b.economy.display}</TableCell>
                 <TableCell className="text-muted-foreground">{b.bowling_type?.name ?? "—"}</TableCell>
               </TableRow>
             ))}
@@ -216,20 +216,20 @@ function InningsBlock({ iv }: { iv: Q.InningsView }) {
               <TableCell className="italic">Bowling extras &amp; other dismissals</TableCell>
               <TableCell />
               <TableCell />
-              <TableCell className="text-right"><Value c={iv.bowling_extras.runs} /></TableCell>
-              <TableCell className="text-right"><Value c={iv.bowling_extras.wickets} /></TableCell>
+              <TableCell><Value c={iv.bowling_extras.runs} /></TableCell>
+              <TableCell><Value c={iv.bowling_extras.wickets} /></TableCell>
               <TableCell colSpan={4} />
             </TableRow>
           </TableBody>
           <TableFooter>
             <TableRow className="font-semibold">
               <TableCell>Totals</TableCell>
-              <TableCell className="tabular text-right">{iv.bowling_totals.overs?.overs}</TableCell>
+              <TableCell className="tabular">{iv.bowling_totals.overs?.overs}</TableCell>
               <TableCell />
-              <TableCell className="text-right"><Value c={iv.bowling_totals.runs} /></TableCell>
-              <TableCell className="text-right"><Value c={iv.bowling_totals.wickets} /></TableCell>
-              <TableCell className="tabular text-right">{iv.extras.wides}</TableCell>
-              <TableCell className="tabular text-right">{iv.extras.no_balls}</TableCell>
+              <TableCell><Value c={iv.bowling_totals.runs} /></TableCell>
+              <TableCell><Value c={iv.bowling_totals.wickets} /></TableCell>
+              <TableCell className="tabular">{iv.extras.wides}</TableCell>
+              <TableCell className="tabular">{iv.extras.no_balls}</TableCell>
               <TableCell colSpan={2} />
             </TableRow>
           </TableFooter>

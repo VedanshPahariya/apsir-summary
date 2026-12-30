@@ -40,7 +40,7 @@ export default function Players() {
       { header: "Zone", accessorFn: (r) => r.zone?.name ?? "—" },
       { header: "Type", accessorFn: (r) => r.player_type?.name ?? "—" },
       { header: "Batting style", accessorFn: (r) => r.batting_style?.name ?? "—" },
-      { header: "Age", accessorFn: (r) => r.age ?? null, meta: { align: "right", width: "70px" } },
+      { header: "Age", accessorFn: (r) => r.age ?? null, meta: { width: "70px" } },
     ],
     [],
   );

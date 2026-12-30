@@ -132,6 +132,22 @@ func TestD3T2S1_PlayerRules(t *testing.T) {
 	wantOK(t, ValidatePlayer(bw, nil, ref(), today))
 }
 
+// An all-rounder is a player type with both flags: batting style and bowling
+// type are each required, with no rule reading the type's code.
+func TestPlayerRules_AllRounder(t *testing.T) {
+	today := time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+	r := ref()
+	r.PlayerTypes["allrounder"] = PlayerTypeFlags{Active: true, RequiresBattingStyle: true, RequiresBowlingType: true}
+	p := Player{Name: "Ravi Kumar", DistrictID: "d1", PlayerTypeID: "allrounder", BattingStyleID: sp("rhb"), BowlingTypeIDs: []string{"raf"}, Age: 22}
+	wantOK(t, ValidatePlayer(p, nil, r, today))
+	x := p
+	x.BattingStyleID = nil
+	wantErr(t, ValidatePlayer(x, nil, r, today), CodeValidationFailed, "batting_style_id")
+	x = p
+	x.BowlingTypeIDs = nil
+	wantErr(t, ValidatePlayer(x, nil, r, today), CodeValidationFailed, "bowling_type_ids")
+}
+
 func TestD3T2S1_TeamRules(t *testing.T) {
 	wantOK(t, ValidateTeam(Team{TeamName: "Kanpur XI", ShortName: sp("KXI"), ZoneID: sp("z1")}, nil, ref()))
 	wantErr(t, ValidateTeam(Team{TeamName: "K"}, nil, ref()), CodeValidationFailed, "team_name")

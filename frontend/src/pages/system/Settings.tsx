@@ -69,7 +69,7 @@ export default function Settings() {
               <TableRow>
                 <TableHead>Created</TableHead>
                 <TableHead>Type</TableHead>
-                <TableHead className="text-right">Size</TableHead>
+                <TableHead>Size</TableHead>
                 <TableHead className="w-56" />
               </TableRow>
             </TableHeader>
@@ -80,8 +80,8 @@ export default function Settings() {
                   <TableCell>
                     <Badge variant="outline">{kindLabel[b.kind] ?? b.kind}</Badge>
                   </TableCell>
-                  <TableCell className="tabular text-right">{mb(b.size_bytes)}</TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="tabular">{mb(b.size_bytes)}</TableCell>
+                  <TableCell>
                     <Button variant="ghost" size="sm" onClick={() => exportBackup(b.id)} disabled={exporting === b.id}>
                       {exporting === b.id ? <Spinner /> : <HardDriveDownload />} Copy to…
                     </Button>

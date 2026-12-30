@@ -287,6 +287,7 @@
     border: 1px solid var(--border);
     padding: 0;
     height: 2rem;
+    text-align: center;
   }
   .sheet-grid thead th {
     background: var(--brand-soft);
@@ -295,18 +296,12 @@
     font-weight: 600;
     font-size: 13.5px;
     letter-spacing: 0.02em;
-    text-align: left;
     padding: 0 0.4rem;
     white-space: nowrap;
-  }
-  .sheet-grid thead th.num {
-    text-align: right;
   }
   .sheet-grid .rowno {
     color: var(--muted-foreground);
     font-size: 12px;
-    text-align: right;
-    padding-right: 0.4rem;
     font-variant-numeric: tabular-nums;
     background: var(--card);
   }
@@ -322,6 +317,8 @@
     background: transparent;
     padding: 0 0.45rem;
     font-size: 14px;
+    text-align: center;
+    text-align-last: center;
     color: var(--foreground);
     outline: none;
   }

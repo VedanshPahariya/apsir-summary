@@ -264,7 +264,7 @@ func batting(ctx context.Context, s Source, p map[string]string) (Table, error) 
 	n := func(i int) string { return strconv.Itoa(i) }
 	t := Table{Title: "Batting leaderboard", Columns: []Column{{Label: "#", Weight: .4, Numeric: true}, {Label: "Batter", Weight: 2}, {Label: "Team", Weight: 1.5},
 		{Label: "M", Weight: .5, Numeric: true}, {Label: "Inns", Weight: .55, Numeric: true}, {Label: "NO", Weight: .5, Numeric: true},
-		{Label: "Runs", Weight: .7, Numeric: true}, {Label: "HS", Weight: .6, Align: Right}, {Label: "Avg", Weight: .7, Numeric: true},
+		{Label: "Runs", Weight: .7, Numeric: true}, {Label: "HS", Weight: .6, Figure: true}, {Label: "Avg", Weight: .7, Numeric: true},
 		{Label: "SR", Weight: .7, Numeric: true}, {Label: "50s", Weight: .5, Numeric: true}, {Label: "100s", Weight: .55, Numeric: true},
 		{Label: "4s", Weight: .5, Numeric: true}, {Label: "6s", Weight: .5, Numeric: true}}}
 	for i, r := range rows {
@@ -281,8 +281,8 @@ func bowling(ctx context.Context, s Source, p map[string]string) (Table, error) 
 	}
 	n := func(i int) string { return strconv.Itoa(i) }
 	t := Table{Title: "Bowling leaderboard", Columns: []Column{{Label: "#", Weight: .4, Numeric: true}, {Label: "Bowler", Weight: 2}, {Label: "Team", Weight: 1.5},
-		{Label: "M", Weight: .5, Numeric: true}, {Label: "Overs", Weight: .7, Align: Right}, {Label: "Mdns", Weight: .6, Numeric: true},
-		{Label: "Runs", Weight: .7, Numeric: true}, {Label: "Wkts", Weight: .6, Numeric: true}, {Label: "Best", Weight: .7, Align: Right},
+		{Label: "M", Weight: .5, Numeric: true}, {Label: "Overs", Weight: .7, Figure: true}, {Label: "Mdns", Weight: .6, Numeric: true},
+		{Label: "Runs", Weight: .7, Numeric: true}, {Label: "Wkts", Weight: .6, Numeric: true}, {Label: "Best", Weight: .7, Figure: true},
 		{Label: "Avg", Weight: .7, Numeric: true}, {Label: "Econ", Weight: .7, Numeric: true}, {Label: "SR", Weight: .7, Numeric: true}}}
 	for i, r := range rows {
 		t.Rows = append(t.Rows, []string{n(i + 1), r.Player, r.Team, n(r.Matches), r.Overs.Overs, n(r.Maidens), n(r.Runs), n(r.Wickets), r.Best,
@@ -315,7 +315,7 @@ func standings(ctx context.Context, s Source, p map[string]string) (Table, error
 	n := func(i int) string { return strconv.Itoa(i) }
 	t := Table{Title: "Team standings", Columns: []Column{{Label: "#", Weight: .4, Numeric: true}, {Label: "Team", Weight: 2},
 		{Label: "P", Weight: .45, Numeric: true}, {Label: "W", Weight: .45, Numeric: true}, {Label: "L", Weight: .45, Numeric: true},
-		{Label: "ND", Weight: .5, Numeric: true}, {Label: "For", Weight: 1, Align: Right}, {Label: "Against", Weight: 1, Align: Right},
+		{Label: "ND", Weight: .5, Numeric: true}, {Label: "For", Weight: 1, Figure: true}, {Label: "Against", Weight: 1, Figure: true},
 		{Label: "RR", Weight: .65, Numeric: true}, {Label: "NRR", Weight: .7, Numeric: true}, {Label: "RQ", Weight: .65, Numeric: true},
 		{Label: "Over rate", Weight: .8, Numeric: true}}}
 	for i, r := range rows {

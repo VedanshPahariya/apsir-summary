@@ -30,7 +30,8 @@ export function Export(req: export$0.Request, format: string): $CancellablePromi
 }
 
 /**
- * ExportMatchPDF renders the UPCA scorecard PDF offline and saves it.
+ * ExportMatchPDF renders the match as the UPCA scoresheet, laid out like the
+ * on-screen form and in its theme colours, offline, and saves it.
  * Example: ExportService.ExportMatchPDF("<match>") → {path: "C:\\…\\UPCA_Match_….pdf"} or {cancelled: true}
  */
 export function ExportMatchPDF(matchID: string): $CancellablePromise<$models.ExportResult> {

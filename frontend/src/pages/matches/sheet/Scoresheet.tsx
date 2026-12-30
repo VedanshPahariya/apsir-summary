@@ -4,18 +4,22 @@ import { Save, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
+import { UpcaLogo } from "@/components/brand";
 import { Spinner } from "@/components/common/page";
 import type { Q } from "@/lib/api";
 import type { C } from "@/lib/api";
 import { useTeamOptions } from "@/lib/refdata";
 import { cn } from "@/lib/utils";
 import { useMatchEdit } from "../edit";
-import { blankSheet, describeDirt, diff, firstBattingTeam, fromScorecard, type InningsDraft, isDirty, otherTeam, playersNeeded, type SheetDraft } from "./draft";
+import { blankSheet, describeDirt, diff, firstBattingTeam, followMatchTime, fromScorecard, type InningsDraft, isDirty, otherTeam, type PickedPlayer, playersNeeded, type SheetDraft } from "./draft";
 import { FooterBlock } from "./FooterBlock";
 import { HeaderBlock, missingError, missingHeaderFields } from "./HeaderBlock";
 import { InningsBlock } from "./InningsBlock";
 import { saveSheet, type SaveFailure } from "./save";
+import { TeamCheckProvider } from "./TeamCheck";
 import { skipUnsavedCheck, UnsavedGuard } from "./UnsavedGuard";
+
+const nobody: PickedPlayer[] = [];
 
 /** A new match's draft and any save failure survive the move from
  *  /matches/new to /matches/<id> once the match is created. */
@@ -92,13 +96,13 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
 
   function setHeader(next: C.MatchHeaderInput) {
     setDraft((d) => {
-      const out: SheetDraft = { ...d, header: next };
+      const out: SheetDraft = { ...d, header: next, innings: [followMatchTime(d.innings[0], d.header.match_time, next.match_time), d.innings[1]] };
       const teamsOrToss = next.team_a_id !== d.header.team_a_id || next.team_b_id !== d.header.team_b_id || next.toss_winner_team_id !== d.header.toss_winner_team_id || next.toss_decision !== d.header.toss_decision;
       if (teamsOrToss && !d.innings[0].id && !d.innings[1].id && next.team_a_id && next.team_b_id) {
         const first = firstBattingTeam(next);
         out.innings = [
-          { ...d.innings[0], battingTeamId: first },
-          { ...d.innings[1], battingTeamId: otherTeam(next, first) },
+          { ...out.innings[0], battingTeamId: first },
+          { ...out.innings[1], battingTeamId: otherTeam(next, first) },
         ];
       }
       return out;
@@ -118,13 +122,17 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
     });
   }
 
+  // Everyone the sheet names, by side. A side's bowlers and fielders are
+  // offered first when it bats, and its batters when it bowls.
+  const named = useMemo(() => playersNeeded(draft), [draft]);
+
   // Man of the match: anyone named on the sheet or already in a squad.
   const motmOptions = useMemo(() => {
     const out = new Map<string, { value: string; label: string; hint?: string }>();
     for (const sq of sc?.squads ?? []) for (const p of sq.players ?? []) out.set(p.player.id, { value: p.player.id, label: p.player.name, hint: sq.team.name });
-    for (const [teamId, players] of playersNeeded(draft)) for (const p of players) out.set(p.id, { value: p.id, label: p.name, hint: teamName(teamId) });
+    for (const [teamId, players] of named) for (const p of players) out.set(p.id, { value: p.id, label: p.name, hint: teamName(teamId) });
     return [...out.values()].sort((a, b) => a.label.localeCompare(b.label));
-  }, [sc, draft, teamName]);
+  }, [sc, named, teamName]);
 
   async function save() {
     if (saving || locked) return;
@@ -192,9 +200,12 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
       <UnsavedGuard when={!locked && isDirty(dirt)} />
       <div className={cn("overflow-hidden rounded-lg border bg-card", locked && "opacity-95")}>
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b px-4 pt-3 pb-2">
-          <div>
-            <div className="font-display text-xl font-bold text-brand dark:text-foreground">Uttar Pradesh Cricket Association</div>
-            <div className="text-xs text-muted-foreground">Affiliated to the Board of Control for Cricket in India</div>
+          <div className="flex items-center gap-3">
+            <UpcaLogo />
+            <div>
+              <div className="font-display text-xl font-bold text-brand dark:text-foreground">Uttar Pradesh Cricket Association</div>
+              <div className="text-xs text-muted-foreground">Affiliated to the Board of Control for Cricket in India</div>
+            </div>
           </div>
           <div className="text-sm text-muted-foreground">Match summary sheet</div>
         </div>
@@ -204,6 +215,7 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
           </div>
         )}
         <HeaderBlock value={draft.header} onChange={setHeader} err={failures.header?.error ?? null} locked={locked} teamsLocked={teamsLocked} />
+        <TeamCheckProvider teams={teams} named={named} squads={sc?.squads ?? []}>
         {([0, 1] as const).map((i) => {
           const inn = draft.innings[i];
           const bowlingTeamId = otherTeam(h, inn.battingTeamId);
@@ -217,6 +229,8 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
               battingTeamName={teamName(inn.battingTeamId)}
               bowlingTeamId={bowlingTeamId}
               bowlingTeamName={teamName(bowlingTeamId)}
+              battingSide={named.get(inn.battingTeamId) ?? nobody}
+              bowlingSide={named.get(bowlingTeamId) ?? nobody}
               view={views.find((v) => v.id === inn.id)}
               stale={dirt.innings[i].size > 0 || dirt.header}
               failures={failures}
@@ -224,6 +238,7 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
             />
           );
         })}
+        </TeamCheckProvider>
         <FooterBlock
           result={draft.result}
           officials={draft.officials}

@@ -10,7 +10,7 @@ Copied from the build prompt §1.3. Non-blocking; defaults in brackets.
 - **Q-D6 Updates.** How does a user get a new version after a 426? [No auto-update in v1; show the server's message.]
 - **Q-D7 Encryption at rest.** [No. Windows account security and BitLocker are relied on.]
 - **Q-D8 Backup retention.** [Hourly while data changes, keep 24; daily, keep 14; pre-migration, keep 5; pre-restore, keep 5; manual kept until deleted.]
-- **Q-D9 PDF page.** [A4 portrait; one innings block per page; tables continue with repeated headers.]
+- **Q-D9 PDF page.** [Scoresheet: two A4 landscape pages, one innings each. Exported tables: A4, continue with repeated headers.]
 - **Q-D10 Language.** [English UI only.]
 - **Inherited from BE:** Q1 (bowler runs include wides and no-balls) is a formula choice; Q2 (`innings_overs` optional) is supported; Q3 (email scorecard) is covered by local PDF export; Q5 (30-day offline limit) is read from the grant.
 

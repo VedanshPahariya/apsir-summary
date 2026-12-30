@@ -8,23 +8,16 @@ import (
 	"time"
 )
 
-// Align is a column alignment.
-type Align string
-
-// Alignments.
-const (
-	Left   Align = "L"
-	Right  Align = "R"
-	Center Align = "C"
-)
-
-// Column describes one table column.
+// Column describes one table column. Every column is centred, and zero
+// figures are shown as "-".
 type Column struct {
 	Label   string
-	Align   Align
 	Weight  float64 // relative width
-	Numeric bool    // XLSX writes numbers, PDF right-aligns
+	Numeric bool    // plain numbers: XLSX writes numeric cells
+	Figure  bool    // a figure that is not a plain number (overs, best bowling)
 }
+
+func (c Column) figure() bool { return c.Numeric || c.Figure }
 
 // Table is a rectangular, already-formatted result. Cells are display
 // strings; Numeric columns hold plain decimal numbers or "—".

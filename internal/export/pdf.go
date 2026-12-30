@@ -19,6 +19,8 @@ func PDF(t Table, meta PDFMeta, compress bool) ([]byte, error) {
 	d := pdf.New(orient, meta)
 	d.SetCompress(compress)
 	d.AddPage()
+	const logo = 13.0
+	d.Logo(d.GetX()+d.Usable()-logo, d.GetY(), logo)
 	d.SetFont(pdf.Font, "B", 9)
 	d.SetTextColor(pdf.Muted[0], pdf.Muted[1], pdf.Muted[2])
 	d.CellFormat(d.Usable(), 5, "UTTAR PRADESH CRICKET ASSOCIATION", "", 1, "L", false, 0, "")
@@ -47,12 +49,22 @@ func PDF(t Table, meta PDFMeta, compress bool) ([]byte, error) {
 		if w <= 0 {
 			w = 1
 		}
-		a := string(c.Align)
-		if a == "" && c.Numeric {
-			a = "R"
-		}
-		cols[i] = pdf.TableCol{Label: c.Label, Width: d.Usable() * w / total, Align: a}
+		cols[i] = pdf.TableCol{Label: c.Label, Width: d.Usable() * w / total}
 	}
-	d.Table("", cols, t.Rows, 8.5)
+	d.Table("", cols, dashed(t), 8.5)
 	return d.Bytes()
+}
+
+// dashed is the table's rows with "-" for every zero figure.
+func dashed(t Table) [][]string {
+	out := make([][]string, len(t.Rows))
+	for i, r := range t.Rows {
+		out[i] = append([]string(nil), r...)
+		for j := range out[i] {
+			if j < len(t.Columns) && t.Columns[j].figure() {
+				out[i][j] = pdf.Dash(out[i][j])
+			}
+		}
+	}
+	return out
 }

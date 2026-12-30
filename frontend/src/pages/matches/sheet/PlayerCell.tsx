@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { gridKeys } from "../grid";
 import type { PickedPlayer } from "./draft";
 import { useNewPlayer } from "./NewPlayer";
+import { useTeamCheck } from "./TeamCheck";
 
 interface Choice {
   kind: "player" | "new" | "sub";
@@ -41,7 +42,8 @@ export interface PlayerCellProps {
  * PlayerCell is a type-ahead player field for the scoresheet. It offers the
  * team's roster and players already on the sheet first, then any other
  * player, and finally "Add … as a new player", which opens the new-player
- * pop-up. Enter picks, Escape restores, arrows move the highlight.
+ * pop-up. Enter picks, Escape restores, arrows move the highlight. A player
+ * of the opposing team is questioned before the pick is accepted.
  */
 export function PlayerCell({ teamId, teamName, value, onChange, sheetPlayers = [], substitute, placeholder, invalid, title, disabled, className, line, r, c, ...rest }: PlayerCellProps) {
   const shown = value?.name ?? substitute?.name ?? "";
@@ -50,6 +52,7 @@ export function PlayerCell({ teamId, teamName, value, onChange, sheetPlayers = [
   const [hi, setHi] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const newPlayer = useNewPlayer();
+  const teamCheck = useTeamCheck();
   useEffect(() => {
     if (!open) setText(shown);
   }, [shown, open]);
@@ -92,8 +95,17 @@ export function PlayerCell({ teamId, teamName, value, onChange, sheetPlayers = [
     if (!ch) return;
     setOpen(false);
     if (ch.kind === "player") {
-      substitute?.onChange("");
-      onChange({ id: ch.id, name: ch.name });
+      const player = { id: ch.id, name: ch.name };
+      const answer = player.id === value?.id ? "ok" : await teamCheck(teamId, player, !!substitute);
+      if (answer === "ok") {
+        substitute?.onChange("");
+        onChange(player);
+      } else if (answer === "substitute") {
+        onChange(null);
+        substitute?.onChange(ch.name);
+      } else {
+        setText(shown);
+      }
       return;
     }
     if (ch.kind === "sub") {
@@ -105,6 +117,7 @@ export function PlayerCell({ teamId, teamName, value, onChange, sheetPlayers = [
     if (created) {
       substitute?.onChange("");
       onChange(created);
+      setText(created.name); // focus reopens the list before the new value arrives
     } else {
       setText(shown);
     }
@@ -184,9 +197,9 @@ export function PlayerCell({ teamId, teamName, value, onChange, sheetPlayers = [
         className="w-72 p-1"
         onOpenAutoFocus={(e) => e.preventDefault()}
         onCloseAutoFocus={(e) => e.preventDefault()}
-        onPointerDownOutside={(e) => {
-          if (e.target === inputRef.current) e.preventDefault();
-        }}
+        // Leaving the input closes the list (onBlur). Reacting to outside events
+        // as well closed it when the previous cell's list went away.
+        onInteractOutside={(e) => e.preventDefault()}
       >
         {!teamId && <p className="px-2 py-1.5 text-sm text-muted-foreground">Choose both teams in the match details first.</p>}
         {teamId && choices.length === 0 && <p className="px-2 py-1.5 text-sm text-muted-foreground">Type a name to find or add a player.</p>}
