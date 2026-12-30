@@ -39,6 +39,7 @@ type Meta struct {
 	AppVersion string
 	FormulaSet string // "be_v1 (provisional)"
 	LastSync   string // "" = never
+	Theme      string // UI theme id; colours the scoresheet ("" = pavilion)
 }
 
 // Doc wraps fpdf with house styles.

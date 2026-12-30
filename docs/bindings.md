@@ -90,7 +90,7 @@ ExportService writes PDF and Excel files chosen through the native save dialog.
 | Method | Parameters | Returns | Description | Example |
 | --- | --- | --- | --- | --- |
 | `Export` | `req export.Request`, `format string` | `ExportResult, error` | Export builds a dataset with every filtered row and saves it as "pdf" or "xlsx". Datasets: matches, players, teams, masters (params.kind), batting, bowling, fielding, standings, results, matches_by_tournament, matches_by_zone_category, players_by (params.dimension), data_quality. | `ExportService.Export({dataset: "batting", params: {sort: "runs"}}, "xlsx") → {path: "C:\\…\\UPCA_Batting_leaderboard.xlsx"}` |
-| `ExportMatchPDF` | `matchID string` | `ExportResult, error` | ExportMatchPDF renders the UPCA scorecard PDF offline and saves it. | `ExportService.ExportMatchPDF("<match>") → {path: "C:\\…\\UPCA_Match_….pdf"} or {cancelled: true}` |
+| `ExportMatchPDF` | `matchID string` | `ExportResult, error` | ExportMatchPDF renders the match as the UPCA scoresheet, laid out like the on-screen form and in its theme colours, offline, and saves it. | `ExportService.ExportMatchPDF("<match>") → {path: "C:\\…\\UPCA_Match_….pdf"} or {cancelled: true}` |
 | `OpenFile` | `path string` | `error` | OpenFile opens an exported file with its default program. | `ExportService.OpenFile("C:\\…\\file.pdf") → null` |
 | `PickFolder` | `title string` | `string, error` | PickFolder opens the native folder picker ("" when cancelled). | `ExportService.PickFolder("Export backup to") → "E:\\Backups"` |
 | `SuggestedFileName` | `matchID string` | `string, error` | SuggestedFileName returns the scorecard PDF name for a match. | `ExportService.SuggestedFileName("<match>") → "UPCA_Match_Kanpur_vs_Lucknow_2026-12-06.pdf"` |
@@ -127,6 +127,8 @@ MasterService covers tournaments, grounds, umpires, referees and scorers.
 | `Get` | `kind string`, `id string` | `*query.MasterListItem, error` | Get returns one master. | `MasterService.Get("ground", "<id>") → {id, name, …}` |
 | `History` | `kind string`, `id string`, `cursor string` | `HistoryPage, error` | History reads a record's audit history from the server (owner or Super Admin). kind: tournament \| ground \| umpire \| referee \| scorer \| player \| team. | `MasterService.History("player", "<id>", "") → {items: [{event, before, after, at}]}` |
 | `List` | `kind string`, `q query.ListQuery` | `query.Page[query.MasterListItem], error` | List lists one kind ("tournament", "ground", "umpire", "referee", "scorer"). | `MasterService.List("ground", {q: "park", limit: 50}) → {items, next_cursor, has_more}` |
+| `ResolveOrCreate` | `kind string`, `in core.ResolveMasterInput` | `core.ResolveResult, error` | ResolveOrCreate returns the existing ground/umpire/referee/scorer with the same normalized name, or creates it. | `` |
+| `ResolveOrCreateTournament` | `in core.ResolveTournamentInput` | `core.ResolveResult, error` | ResolveOrCreateTournament returns the existing tournament with the same normalized name, or creates it from the given fields. | `MasterService.ResolveOrCreateTournament({name: "UP T20", competition_category_id: "…"}) → {id: "0193…", created: true}` |
 | `Update` | `kind string`, `id string`, `in core.MasterInput` | `error` | Update renames a ground, umpire, referee or scorer. | `MasterService.Update("ground", "<id>", {name: "Kamla Club"}) → null` |
 | `UpdateTournament` | `id string`, `in core.TournamentInput` | `error` | UpdateTournament edits a tournament. | `MasterService.UpdateTournament("<id>", {name: "UP T20", …}) → null` |
 
@@ -246,10 +248,12 @@ TeamService covers teams and rosters.
 | --- | --- | --- | --- | --- |
 | `AddPlayers` | `teamID string`, `playerIDs []string` | `error` | AddPlayers adds players in the lowest free slots, all or nothing. | `TeamService.AddPlayers("<team id>", ["<player id>", …]) → null` |
 | `Create` | `in core.TeamInput` | `string, error` | Create creates a team and returns its id. | `TeamService.Create({team_name: "Kanpur XI"}) → "0193…"` |
+| `CreatePlayerForTeam` | `teamID string`, `playerID string`, `in core.PlayerInput` | `string, error` | CreatePlayerForTeam creates a player and adds them to the team's roster in one transaction, returning the player id. | `TeamService.CreatePlayerForTeam("<team id>", "<uuid>", {name: "Ravi Kumar", district_id: "…", player_type_id: "…", age: 21}) → "0193…"` |
 | `Delete` | `id string` | `error` | Delete deletes a team. | `TeamService.Delete("<id>") → null` |
 | `Get` | `id string` | `*query.TeamDetail, error` | Get returns one team with its roster. | `TeamService.Get("<id>") → {id, team_name, roster: […]}` |
 | `List` | `q query.ListQuery` | `query.Page[query.TeamListItem], error` | List lists teams (filters zone_id, district_id; q). | `TeamService.List({q: "kanpur"}) → {items, …}` |
 | `RemovePlayer` | `teamID string`, `playerID string` | `error` | RemovePlayer removes a player from the roster. | `TeamService.RemovePlayer("<team id>", "<player id>") → null` |
+| `ResolveOrCreate` | `in core.ResolveTeamInput` | `core.ResolveResult, error` | ResolveOrCreate returns the existing team with the same normalized name, or creates it. | `` |
 | `Roster` | `teamID string` | `[]query.RosterEntry, error` | Roster returns a team's roster. | `TeamService.Roster("<team id>") → [{slot: 1, player: {…}}]` |
 | `SetRosterFlags` | `teamID string`, `playerID string`, `captain bool`, `keeper bool` | `error` | SetRosterFlags sets the default captain and wicketkeeper. | `TeamService.SetRosterFlags("<team id>", "<player id>", true, false) → null` |
 | `Update` | `id string`, `in core.TeamInput` | `error` | Update edits a team. | `TeamService.Update("<id>", {team_name: "Kanpur XI"}) → null` |
