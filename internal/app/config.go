@@ -6,7 +6,7 @@ import "time"
 
 // Build-time values, set with -ldflags "-X github.com/upca/cricketsummary/internal/app.Version=…".
 var (
-	Version = "0.1.1"
+	Version = "0.1.2"
 	// APIBaseURL is the default server. The sign-in screen can override it,
 	// for example with a backend running on this computer.
 	APIBaseURL = "http://apsir.cricweb.in/api/v1"

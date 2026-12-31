@@ -110,7 +110,7 @@ type Manager struct {
 	grant      *Grant
 	user       *apiclient.User
 	access     string
-	accessExp  time.Time
+	renewAfter time.Time // when to renew access, on this computer's clock
 	online     bool
 	guard      *clock.Guard
 	tg         TimeGuardEntry
@@ -147,9 +147,9 @@ func New(cfg Config) *Manager {
 // AccessToken returns a fresh access token, refreshing 5 minutes early.
 func (m *Manager) AccessToken(ctx context.Context) (string, error) {
 	m.mu.Lock()
-	tok, exp, has := m.access, m.accessExp, m.sess != nil
+	tok, renew, has := m.access, m.renewAfter, m.sess != nil
 	m.mu.Unlock()
-	if tok != "" && m.cfg.Clock.Now().Before(exp.Add(-m.cfg.RefreshBefore)) {
+	if tok != "" && m.cfg.Clock.Now().Before(renew) {
 		return tok, nil
 	}
 	if !has {
@@ -370,7 +370,7 @@ func (m *Manager) loadUser(userID string, sess *SessionEntry) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.userID, m.sess, m.tg = userID, sess, tg
-	m.access, m.accessExp = "", time.Time{}
+	m.access, m.renewAfter = "", time.Time{}
 	m.rawGrant, m.grant = "", nil
 	if len(raw) > 0 {
 		if g, err := ParseGrant(string(raw), m.sec.grantKeys()); err == nil {
@@ -521,7 +521,7 @@ func (m *Manager) Login(ctx context.Context, identifier, password string) (Login
 	m.mu.Lock()
 	m.dev = dev
 	m.mu.Unlock()
-	t, _, err := m.cfg.API.Login(ctx, strings.TrimSpace(identifier), password, m.deviceInfo(dev))
+	t, meta, err := m.cfg.API.Login(ctx, strings.TrimSpace(identifier), password, m.deviceInfo(dev))
 	if err != nil {
 		if ae := apiclient.AsAPI(err); ae != nil && ae.Code == "DEVICE_LIMIT_REACHED" {
 			return LoginResult{Result: "device_limit", Devices: devicesFrom(ae.Extra["devices"])}, nil
@@ -534,7 +534,7 @@ func (m *Manager) Login(ctx context.Context, identifier, password string) (Login
 		m.mu.Unlock()
 		return LoginResult{Result: "two_factor_required"}, nil
 	}
-	out, err := m.acceptTokens(ctx, t)
+	out, err := m.acceptTokens(ctx, t, meta)
 	if err != nil {
 		return LoginResult{}, err
 	}
@@ -549,7 +549,7 @@ func (m *Manager) SubmitTwoFactor(ctx context.Context, code, recoveryCode string
 	if ch == "" {
 		return Outcome{}, ErrNoChallenge
 	}
-	t, _, err := m.cfg.API.Challenge(ctx, ch, strings.TrimSpace(code), strings.TrimSpace(recoveryCode))
+	t, meta, err := m.cfg.API.Challenge(ctx, ch, strings.TrimSpace(code), strings.TrimSpace(recoveryCode))
 	if err != nil {
 		if apiclient.HasCode(err, "CHALLENGE_EXPIRED") {
 			m.mu.Lock()
@@ -561,7 +561,7 @@ func (m *Manager) SubmitTwoFactor(ctx context.Context, code, recoveryCode string
 	m.mu.Lock()
 	m.challenge, m.chUser = "", nil
 	m.mu.Unlock()
-	out, err := m.acceptTokens(ctx, t)
+	out, err := m.acceptTokens(ctx, t, meta)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -601,7 +601,7 @@ func (m *Manager) deviceInfo(dev DeviceIdentity) apiclient.DeviceInfo {
 }
 
 // acceptTokens stores a fresh login: session, grant, memory token, keys.
-func (m *Manager) acceptTokens(ctx context.Context, t apiclient.Tokens) (Outcome, error) {
+func (m *Manager) acceptTokens(ctx context.Context, t apiclient.Tokens, meta apiclient.Meta) (Outcome, error) {
 	if t.User == nil || t.AccessToken == "" || t.RefreshToken == "" {
 		return Outcome{}, fmt.Errorf("auth: incomplete login response")
 	}
@@ -627,9 +627,9 @@ func (m *Manager) acceptTokens(ctx context.Context, t apiclient.Tokens) (Outcome
 	}
 	m.loadUser(uid, sess)
 	m.TickClock()
-	exp, _ := time.Parse(time.RFC3339, t.AccessExpiresAt)
+	renew := renewAt(m.cfg.Clock.Now(), meta.Date, t.AccessExpiresAt, m.cfg.RefreshBefore)
 	m.mu.Lock()
-	m.access, m.accessExp = t.AccessToken, exp
+	m.access, m.renewAfter = t.AccessToken, renew
 	u := *t.User
 	m.user = &u
 	m.online = true
@@ -657,6 +657,25 @@ func (m *Manager) refreshKeys(ctx context.Context) {
 	_ = m.sec.putJSON(keyGrantKeys, out)
 }
 
+// renewAt says when a token should be renewed, on this computer's clock. Its
+// life is measured between the server's own times, so a wrong clock here does
+// not matter. It is renewed `before` early, or half-way for a short token; an
+// expiry that makes no sense gets 10 minutes, never a renewal per request.
+func renewAt(now, server time.Time, expires string, before time.Duration) time.Time {
+	if server.IsZero() {
+		server = now
+	}
+	exp, err := time.Parse(time.RFC3339, expires)
+	life := exp.Sub(server)
+	switch {
+	case err != nil || life <= 0:
+		return now.Add(10 * time.Minute)
+	case life <= 2*before:
+		return now.Add(life / 2)
+	}
+	return now.Add(life - before)
+}
+
 // ── refresh (§3.4) ─────────────────────────────────────────────────────
 
 func (m *Manager) refresh(ctx context.Context, rejected string) error {
@@ -668,7 +687,7 @@ func (m *Manager) refresh(ctx context.Context, rejected string) error {
 		return ErrLoginRequired
 	}
 	// Single flight: someone refreshed while we waited.
-	if m.access != "" && m.access != rejected && m.cfg.Clock.Now().Before(m.accessExp.Add(-m.cfg.RefreshBefore)) {
+	if m.access != "" && m.access != rejected && m.cfg.Clock.Now().Before(m.renewAfter) {
 		m.mu.Unlock()
 		return nil
 	}
@@ -707,7 +726,7 @@ func (m *Manager) refresh(ctx context.Context, rejected string) error {
 	}
 
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), refreshTimeout)
-	t, _, err := m.cfg.API.Refresh(rctx, sess.RefreshToken, sess.Pending.RequestID, dev.DeviceUUID)
+	t, meta, err := m.cfg.API.Refresh(rctx, sess.RefreshToken, sess.Pending.RequestID, dev.DeviceUUID)
 	cancel()
 	if err != nil {
 		if apiclient.IsNetwork(err) {
@@ -730,6 +749,7 @@ func (m *Manager) refresh(ctx context.Context, rejected string) error {
 		_ = m.sec.putJSON(userKey(uid, "session"), &sess)
 		m.setPending(uid, nil)
 		if ae != nil {
+			m.cfg.Log.Warn("the server refused to renew the sign-in", "status", ae.Status, "reason", ae.Code)
 			switch ae.Code {
 			case "SESSION_REVOKED", "REFRESH_REUSED", "UNAUTHENTICATED", "INVALID_REFRESH_TOKEN":
 				m.endSession(SessionEnd{UserID: uid, Code: codeOr(ae.Code, "SESSION_REVOKED"), Wipe: ae.Wipe})
@@ -741,7 +761,7 @@ func (m *Manager) refresh(ctx context.Context, rejected string) error {
 		}
 		return err
 	}
-	exp, _ := time.Parse(time.RFC3339, t.AccessExpiresAt)
+	renew := renewAt(m.cfg.Clock.Now(), meta.Date, t.AccessExpiresAt, m.cfg.RefreshBefore)
 	sess.RefreshToken, sess.RefreshExpiresAt, sess.Pending = t.RefreshToken, t.RefreshExpiresAt, nil
 	if err := m.sec.putJSON(userKey(uid, "session"), &sess); err != nil {
 		return err
@@ -749,7 +769,7 @@ func (m *Manager) refresh(ctx context.Context, rejected string) error {
 	m.mu.Lock()
 	if m.sess != nil && m.userID == uid {
 		*m.sess = sess
-		m.access, m.accessExp = t.AccessToken, exp
+		m.access, m.renewAfter = t.AccessToken, renew
 		m.online = true
 		if t.User != nil {
 			u := *t.User
@@ -854,7 +874,7 @@ func (m *Manager) endSession(e SessionEnd) {
 		m.endLocal(e.UserID, false)
 	} else {
 		m.mu.Lock()
-		m.access, m.accessExp, m.online = "", time.Time{}, false
+		m.access, m.renewAfter, m.online = "", time.Time{}, false
 		m.mu.Unlock()
 	}
 	if m.cfg.OnSessionEnd != nil {
@@ -871,7 +891,7 @@ func (m *Manager) endLocal(userID string, all bool) {
 	}
 	m.mu.Lock()
 	if m.userID == userID {
-		m.sess, m.access, m.accessExp, m.rawGrant, m.grant, m.user, m.online = nil, "", time.Time{}, "", nil, nil, false
+		m.sess, m.access, m.renewAfter, m.rawGrant, m.grant, m.user, m.online = nil, "", time.Time{}, "", nil, nil, false
 		m.userID, m.guard = "", nil
 	}
 	m.mu.Unlock()
@@ -1024,7 +1044,7 @@ func (m *Manager) ChangePassword(ctx context.Context, current, next, confirmatio
 	m.sess.RefreshToken, m.sess.RefreshExpiresAt, m.sess.Pending = t.RefreshToken, t.RefreshExpiresAt, nil
 	sess := *m.sess
 	m.access = t.AccessToken
-	m.accessExp, _ = time.Parse(time.RFC3339, t.AccessExpiresAt)
+	m.renewAfter = renewAt(m.cfg.Clock.Now(), time.Time{}, t.AccessExpiresAt, m.cfg.RefreshBefore)
 	if m.user != nil {
 		m.user.MustChangePassword = false
 	}

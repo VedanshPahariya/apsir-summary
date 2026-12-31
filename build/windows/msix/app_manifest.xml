@@ -10,7 +10,7 @@
   <Identity 
     Name="com.upca.cricketsummary"
     Publisher="CN=Uttar Pradesh Cricket Association"
-    Version="0.1.1.0" 
+    Version="0.1.2.0" 
     ProcessorArchitecture="x64" />
   
   <Properties>

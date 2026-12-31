@@ -35,6 +35,8 @@ type Meta struct {
 	Date time.Time `json:"-"`
 	// Status is the HTTP status code.
 	Status int `json:"-"`
+	// sentToken is the bearer token this request carried.
+	sentToken string
 }
 
 // Credentials supplies the bearer token and device id for authenticated
@@ -141,6 +143,7 @@ type envelope struct {
 // Do performs req and decodes data into out (nil to discard).
 func (c *Client) Do(ctx context.Context, req Request, out any) (Meta, error) {
 	refreshed := false
+	refused := "" // the token answered with 401
 	attempt := 0
 	for {
 		attempt++
@@ -150,12 +153,17 @@ func (c *Client) Do(ctx context.Context, req Request, out any) (Meta, error) {
 		}
 		var ae *APIError
 		if req.Auth && !refreshed && errors.As(err, &ae) && ae.Status == http.StatusUnauthorized && ae.Code == "UNAUTHENTICATED" && c.creds != nil {
-			refreshed = true
-			tok, _ := c.creds.AccessToken(ctx)
-			if rerr := c.creds.RefreshAfter401(ctx, tok); rerr != nil {
+			// Report the token that was sent: another request may have renewed
+			// it meanwhile, and the new one must not be thrown away.
+			refreshed, refused = true, meta.sentToken
+			if rerr := c.creds.RefreshAfter401(ctx, refused); rerr != nil {
 				return meta, rerr
 			}
 			continue
+		}
+		if refreshed && errors.As(err, &ae) && ae.Status == http.StatusUnauthorized && ae.Code == "UNAUTHENTICATED" && meta.sentToken != refused {
+			c.cfg.Log.Warn("the server refused a token it had just issued", "path", req.Path)
+			ae.Message = "The server refused a sign-in it had just renewed. Its web server is probably not passing the Authorization header to the application. Your data is safe on this computer; the server needs correcting."
 		}
 		if !req.Idempotent || attempt >= c.cfg.RetryTries || !retryable(err) {
 			return meta, err
@@ -243,6 +251,7 @@ func (c *Client) once(ctx context.Context, req Request, out any) (Meta, error) {
 		if err != nil {
 			return meta, err
 		}
+		meta.sentToken = tok
 		hr.Header.Set("Authorization", "Bearer "+tok)
 		if d := c.creds.ServerDeviceID(); d != "" {
 			hr.Header.Set("X-Device-Id", d)

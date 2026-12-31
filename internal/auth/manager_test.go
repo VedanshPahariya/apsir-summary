@@ -350,3 +350,47 @@ func TestD6T2S3_RevokedWithWipe(t *testing.T) {
 		t.Fatal("no session end reported")
 	}
 }
+
+// The token's life is measured on the server's clock: a computer whose clock
+// is hours ahead (or a short-lived token, or an unreadable expiry) must not
+// renew the token before every single request.
+func TestTokenLifeIgnoresAWrongComputerClock(t *testing.T) {
+	r := newRig(t, plain)
+	r.be.Now = func() time.Time { return r.clk.Now().Add(-3 * time.Hour) }
+	ctx := context.Background()
+	m := r.manager()
+	if _, err := m.Login(ctx, "scorer", "secret123"); err != nil {
+		t.Fatal(err)
+	}
+	for range 10 {
+		if _, err := m.AccessToken(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := r.be.Calls["POST /auth/refresh"]; n != 0 {
+		t.Fatalf("%d renewals for 10 requests with a fresh token", n)
+	}
+	r.clk.Advance(56 * time.Minute) // 5 minutes before the end of its hour
+	if _, err := m.AccessToken(ctx); err != nil || r.be.Calls["POST /auth/refresh"] != 1 {
+		t.Fatalf("renewals %d, %v", r.be.Calls["POST /auth/refresh"], err)
+	}
+}
+
+func TestTokenLife(t *testing.T) {
+	now := time.Date(2026, 12, 31, 10, 0, 0, 0, time.UTC)
+	for name, tc := range map[string]struct {
+		expires string
+		server  time.Time
+		renew   time.Duration
+	}{
+		"an hour":             {"2026-12-31T11:00:00Z", now, 55 * time.Minute},
+		"server clock behind": {"2026-12-31T08:00:00Z", now.Add(-3 * time.Hour), 55 * time.Minute},
+		"three minutes":       {"2026-12-31T10:03:00Z", now, 90 * time.Second},
+		"unreadable":          {"soon", now, 10 * time.Minute},
+		"already over":        {"2026-12-31T09:00:00Z", now, 10 * time.Minute},
+	} {
+		if got := renewAt(now, tc.server, tc.expires, 5*time.Minute).Sub(now); got != tc.renew {
+			t.Errorf("%s: renew after %v, want %v", name, got, tc.renew)
+		}
+	}
+}

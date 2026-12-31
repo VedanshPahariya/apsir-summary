@@ -103,6 +103,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	w.Header().Set("Date", s.Now().UTC().Format(http.TimeFormat)) // one clock, as on a real server
 	var body map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	switch path {

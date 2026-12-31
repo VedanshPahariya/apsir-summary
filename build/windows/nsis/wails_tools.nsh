@@ -14,7 +14,7 @@
     !define INFO_PRODUCTNAME "UPCA Cricket Summary"
 !endif
 !ifndef INFO_PRODUCTVERSION
-    !define INFO_PRODUCTVERSION "0.1.1"
+    !define INFO_PRODUCTVERSION "0.1.2"
 !endif
 !ifndef INFO_COPYRIGHT
     !define INFO_COPYRIGHT "© 2026, Uttar Pradesh Cricket Association"
