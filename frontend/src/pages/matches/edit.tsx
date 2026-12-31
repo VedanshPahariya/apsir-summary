@@ -66,7 +66,7 @@ export function MatchEditProvider({ matchId, children }: { matchId: string; chil
             setAsk(true);
           });
         }
-        if (ae.code === "LOCAL_VALIDATION") toast.error("Some values need fixing — see the highlighted fields.");
+        if (ae.code === "LOCAL_VALIDATION") toast.error("Some values need fixing — see the highlighted fields.", { id: "needs-fixing" });
         else toast.error(ae.message);
         return ae;
       }

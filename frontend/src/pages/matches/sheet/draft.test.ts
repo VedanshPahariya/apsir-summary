@@ -1,12 +1,18 @@
+import type { Q } from "@/lib/api";
 import { describe, expect, it } from "vitest";
 import {
+  adoptSaved,
   battingInput,
   blankSheet,
   bowlingInput,
+  chooseHow,
+  creditKeeper,
   diff,
   firstBattingTeam,
   followMatchTime,
+  fowGaps,
   fowInput,
+  fromScorecard,
   inningsHasContent,
   inningsMetaInput,
   isDirty,
@@ -39,14 +45,14 @@ describe("scoresheet draft", () => {
     expect(firstBattingTeam({ ...h, toss_winner_team_id: null })).toBe(A);
   });
 
-  it("sends only rows with a player, numbered in card order", () => {
+  it("sends only rows with a player, numbered by their line on the card", () => {
     const d = sheet();
     const inn = d.innings[0];
     inn.batting[0] = { ...inn.batting[0], player: p("p1"), runs: "64", balls: "51", fours: "7", milestones: { 50: { minutes: "70", balls: "41" } } };
     inn.batting[2] = { ...inn.batting[2], player: p("p3"), runs: "" };
     const out = battingInput(inn);
     expect(out.rows).toEqual([0, 2]);
-    expect(out.entries.map((e) => e.batting_position)).toEqual([1, 2]);
+    expect(out.entries.map((e) => e.batting_position)).toEqual([1, 3]);
     expect(out.entries[0]).toMatchObject({ player_id: "p1", runs: 64, balls: 51, fours: 7, sixes: 0, minutes: null });
     expect(out.entries[0].milestones).toEqual([{ milestone_runs: 50, minutes: 70, balls: 41 }]);
     expect(out.entries[1]).toMatchObject({ player_id: "p3", runs: 0, dismissal_type_id: null });
@@ -66,18 +72,70 @@ describe("scoresheet draft", () => {
     inn.batting[2] = { ...inn.batting[2], player: p("p3") }; // row 2 left blank
     inn.fow[0] = { score: "12", ogBat: "3", over: "2.4" };
     inn.fow[1] = { score: "30", ogBat: "9", over: "" }; // no batter 9
-    const out = fowInput(inn, new Map([[1, "e1"], [2, "e3"]]));
+    const out = fowInput(inn, new Map([[1, "e1"], [3, "e3"]]));
     expect(out.rows).toEqual([0, 1]);
     expect(out.entries[0]).toEqual({ wicket_number: 1, score: 12, over: "2.4", outgoing_batting_entry_id: "e3" });
     expect(out.entries[1].outgoing_batting_entry_id).toBeNull();
   });
 
-  it("sends bowlers in order and blank overs as 0", () => {
+  it("sends bowlers by line and blank overs as 0", () => {
     const inn = sheet().innings[0];
     inn.bowling[1] = { ...inn.bowling[1], player: p("b2"), overs: "3.2", runs: "21", wickets: "2" };
     const out = bowlingInput(inn);
     expect(out.rows).toEqual([1]);
-    expect(out.entries[0]).toMatchObject({ bowling_order: 1, player_id: "b2", overs: "3.2", runs_conceded: 21, wickets: 2, maidens: 0 });
+    expect(out.entries[0]).toMatchObject({ bowling_order: 2, player_id: "b2", overs: "3.2", runs_conceded: 21, wickets: 2, maidens: 0 });
+  });
+
+  it("keeps a batter on line 10 when nothing above is filled, and after the rest is", () => {
+    const view = (rows: [string, number][]) => ({
+      match: { tournament: { id: "t" }, team_a: { id: A, name: "A" }, team_b: { id: B, name: "B" }, match_date: "2026-12-30" }, squads: [],
+      innings: [{ id: "i1", innings_number: 1, batting_team: { id: A }, bowling_team: { id: B }, status: "in_progress", extras: {},
+        batting: rows.map(([id, n]) => ({ id: `e-${id}`, batting_position: n, player: p(id), runs: 5 })),
+        bowling: [{ id: "w", bowling_order: 7, player: p("b7"), overs: { overs: "2" }, maidens: 0, runs_conceded: 0, wickets: 0, wides: 0, no_balls: 0 }],
+        fall_of_wickets: [{ wicket_number: 1, score: 9, og_bat: 10 }] }],
+    }) as unknown as Q.Scorecard;
+    const d = fromScorecard(view([["p10", 10]]));
+    expect(d.innings[0].batting.findIndex((r) => r.player)).toBe(9);
+    expect(d.innings[0].bowling.findIndex((r) => r.player)).toBe(6);
+    expect(isDirty(diff(d, structuredClone(d)))).toBe(false);
+    d.innings[0].batting[0] = { ...d.innings[0].batting[0], player: p("p1") };
+    expect(battingInput(d.innings[0]).entries.map((e) => [e.id, e.player_id, e.batting_position])).toEqual([[undefined, "p1", 1], ["e-p10", "p10", 10]]);
+    // Lines beyond the card (entered elsewhere) fall back to plain order.
+    expect(fromScorecard(view([["x", 3], ["y", 40]])).innings[0].batting.slice(0, 2).map((r) => r.player?.id)).toEqual(["x", "y"]);
+  });
+
+  it("knows an OG Bat whose batter is missing or not out yet", () => {
+    const inn = sheet().innings[0];
+    inn.batting[2] = { ...inn.batting[2], player: p("p3") };
+    inn.fow[0] = { score: "12", ogBat: "3", over: "" };
+    inn.fow[1] = { score: "30", ogBat: "9", over: "" };
+    expect(fowGaps(inn, new Set(["bowled"])).map((g) => [g.wicket, g.ogBat, g.why])).toEqual([[1, 3, "not-out"], [2, 9, "missing"]]);
+    expect(fowInput(inn, new Map([[3, "e3"]]), new Set(["bowled"])).entries.map((e) => e.outgoing_batting_entry_id)).toEqual([null, null]);
+    inn.batting[2].how = "bowled";
+    inn.batting[8] = { ...inn.batting[8], player: p("p9"), how: "bowled" };
+    expect(fowGaps(inn, new Set(["bowled"]))).toEqual([]);
+  });
+
+  it("clears what a changed dismissal does not allow, and credits the keeper", () => {
+    const r = { ...sheet().innings[0].batting[0], player: p("p1"), how: "caught", fielder: p("f1"), bowler: p("b1") };
+    expect(chooseHow(r, "bowled", { bowler_rule: "required", fielder_rule: "forbidden" }, null)).toMatchObject({ how: "bowled", fielder: null, bowler: p("b1") });
+    expect(chooseHow(r, "", undefined, null)).toMatchObject({ fielder: null, bowler: null });
+    const st = { bowler_rule: "required", fielder_rule: "required", fielder_must_be_keeper: true };
+    expect(chooseHow({ ...r, fielder: null }, "st", st, p("k")).fielder).toEqual(p("k"));
+    const inn = sheet().innings[0];
+    inn.batting[0] = chooseHow({ ...r, fielder: null }, "st", st, null);
+    inn.batting[1] = { ...r, player: p("p2"), how: "st" };
+    expect(creditKeeper(inn, p("k"), new Set(["st"])).batting.slice(0, 2).map((x) => x.fielder?.id)).toEqual(["k", "f1"]);
+  });
+
+  it("adopts rows a partly failed save already stored", () => {
+    const saved = sheet();
+    saved.innings[0] = { ...saved.innings[0], id: "i1" };
+    saved.innings[0].batting[9] = { ...saved.innings[0].batting[9], id: "e10", player: p("p10") };
+    const d = sheet();
+    d.innings[0].batting[9] = { ...d.innings[0].batting[9], player: p("p10") };
+    const out = adoptSaved(d, saved);
+    expect([out.innings[0].id, out.innings[0].batting[9].id, out.innings[1].id]).toEqual(["i1", "e10", ""]);
   });
 
   it("sends only team milestones with a value", () => {

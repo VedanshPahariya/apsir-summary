@@ -117,7 +117,7 @@ export default function Sync() {
                   </Button>
                 }
                 title="Discard this change?"
-                description="The record goes back to the version on the server. A rejected new record is removed from this computer."
+                description="The record goes back to the version on the server. If the server never accepted it, the record and everything entered under it are removed from this computer. To keep the data, correct the scoresheet instead: saving it sends the match again."
                 action="Discard"
                 onConfirm={() => discard.mutate(o.mutation_id)}
               />

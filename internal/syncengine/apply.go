@@ -247,10 +247,11 @@ func (a *applier) local(table, id string) (localRow, error) {
 	return r, nil
 }
 
-// dirtyCols returns the local columns changed by unresolved mutations.
-func (a *applier) dirtyCols(table, id string) (map[string]bool, bool, error) {
+// dirtyCols returns the local columns changed by unresolved mutations, and
+// by rejected ones too when withRejected is set.
+func (a *applier) dirtyCols(table, id string, withRejected bool) (map[string]bool, bool, error) {
 	rows, err := a.tx.QueryContext(a.ctx, `SELECT op, fields FROM outbox WHERE resource_type = ? AND resource_id = ?
-		AND status IN ('pending', 'in_flight', 'deferred')`, table, id)
+		AND (status IN ('pending', 'in_flight', 'deferred') OR (? AND status = 'rejected'))`, table, id, withRejected)
 	if err != nil {
 		return nil, false, err
 	}
@@ -332,7 +333,10 @@ func (a *applier) upsert(table string, rec map[string]any) error {
 	if prev.exists && prev.version > ver && ver > 0 {
 		return nil // older than what we have
 	}
-	dirty, hasMut, err := a.dirtyCols(table, id)
+	// A rejected match edit is still the scorer's: Resend sends the row's
+	// current values, so a download must not replace them. The server's copy
+	// goes to the shadow, which is what Discard restores.
+	dirty, hasMut, err := a.dirtyCols(table, id, MatchTypes[table])
 	if err != nil {
 		return err
 	}
@@ -677,7 +681,7 @@ func (a *applier) refreshState(table, id string) error {
 	if !mirrored[table] {
 		return nil
 	}
-	dirty, has, err := a.dirtyCols(table, id)
+	dirty, has, err := a.dirtyCols(table, id, false)
 	if err != nil {
 		return err
 	}

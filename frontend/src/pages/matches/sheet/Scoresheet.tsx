@@ -8,10 +8,10 @@ import { UpcaLogo } from "@/components/brand";
 import { Spinner } from "@/components/common/page";
 import type { Q } from "@/lib/api";
 import type { C } from "@/lib/api";
-import { useTeamOptions } from "@/lib/refdata";
+import { useReference, useTeamOptions } from "@/lib/refdata";
 import { cn } from "@/lib/utils";
 import { useMatchEdit } from "../edit";
-import { blankSheet, describeDirt, diff, firstBattingTeam, followMatchTime, fromScorecard, type InningsDraft, isDirty, otherTeam, type PickedPlayer, playersNeeded, type SheetDraft } from "./draft";
+import { adoptSaved, blankSheet, creditKeeper, describeDirt, diff, firstBattingTeam, followMatchTime, fromScorecard, type InningsDraft, isDirty, otherTeam, type PickedPlayer, playersNeeded, type SheetDraft } from "./draft";
 import { FooterBlock } from "./FooterBlock";
 import { HeaderBlock, missingError, missingHeaderFields } from "./HeaderBlock";
 import { InningsBlock } from "./InningsBlock";
@@ -45,7 +45,7 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
   const matchId = sc?.match.id ?? null;
   const base = useMemo(() => (sc ? fromScorecard(sc) : blankSheet()), [sc]);
   const pending = matchId ? handover.get(matchId) : undefined;
-  const [draft, setDraft] = useState<SheetDraft>(() => pending?.draft ?? base);
+  const [draft, setDraft] = useState<SheetDraft>(() => (pending ? adoptSaved(pending.draft, base) : base));
   const [failures, setFailures] = useState<Record<string, SaveFailure>>(() => pending?.failures ?? {});
   const [saving, setSaving] = useState(false);
   useEffect(() => {
@@ -60,10 +60,9 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
     lastBase.current = base;
     setDraft((d) => {
       if (!saving && !isDirty(diff(prev, d))) return base;
-      // Keep the edits, but adopt innings that a partial save created, so a
-      // retry updates them instead of creating them twice.
-      const adopt = (x: InningsDraft, b: InningsDraft): InningsDraft => (!x.id && b.id && b.number === x.number ? { ...x, id: b.id } : x);
-      return { ...d, innings: [adopt(d.innings[0], base.innings[0]), adopt(d.innings[1], base.innings[1])] };
+      // Keep the edits, but adopt what a partial save created, so a retry
+      // updates it instead of creating it twice.
+      return adoptSaved(d, base);
     });
   }, [base, saving]);
 
@@ -81,6 +80,9 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const reference = useReference(true);
+  const keeperOnly = useMemo(() => new Set((reference.data?.dismissal_types ?? []).filter((t) => t.flags?.fielder_must_be_keeper).map((t) => t.id)), [reference.data]);
+  const wicketTypes = useMemo(() => (reference.data ? new Set((reference.data.dismissal_types ?? []).filter((t) => t.flags?.counts_as_wicket).map((t) => t.id)) : undefined), [reference.data]);
   const teamOptions = useTeamOptions();
   const teamName = useCallback(
     (id: string) => {
@@ -118,6 +120,11 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
         const o = i === 0 ? 1 : 0;
         if (!innings[o].id) innings[o] = { ...innings[o], battingTeamId: otherTeam(d.header, next.battingTeamId) };
       }
+      // The keeper is often written after the stumping, on the other innings.
+      if (next.meta.keeper && next.meta.keeper.id !== d.innings[i].meta.keeper?.id) {
+        const o = i === 0 ? 1 : 0;
+        if (innings[o].battingTeamId === otherTeam(d.header, next.battingTeamId)) innings[o] = creditKeeper(innings[o], next.meta.keeper, keeperOnly);
+      }
       return { ...d, innings };
     });
   }
@@ -152,11 +159,13 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
       dirt,
       squads: sc?.squads ?? [],
       teamName,
+      keeperOnly,
+      wicketTypes,
       onCreated: (id) => handover.set(id, { draft, failures: {} }),
     });
     setSaving(false);
     if (res.failure) {
-      const f = { [res.failure.key]: res.failure };
+      const f = res.failures;
       setFailures(f);
       if (!matchId && res.id) {
         handover.set(res.id, { draft, failures: f });
@@ -232,6 +241,7 @@ export function Scoresheet({ sc, refetch, locked }: ScoresheetProps) {
               bowlingTeamName={teamName(bowlingTeamId)}
               battingSide={named.get(inn.battingTeamId) ?? nobody}
               bowlingSide={named.get(bowlingTeamId) ?? nobody}
+              fieldingKeeper={draft.innings[i === 0 ? 1 : 0].battingTeamId === bowlingTeamId ? draft.innings[i === 0 ? 1 : 0].meta.keeper : null}
               view={views.find((v) => v.id === inn.id)}
               stale={dirt.innings[i].size > 0 || dirt.header}
               failures={failures}

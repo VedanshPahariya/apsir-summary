@@ -182,3 +182,26 @@ func TestScoresheetPrintsDashForZero(t *testing.T) {
 		t.Error("the score line must keep its zero")
 	}
 }
+
+// A batter written on line 10 is printed on line 10: OG Bat refers to it.
+func TestCardLines(t *testing.T) {
+	for _, tc := range []struct {
+		lines []int
+		want  map[int]int // line → entry
+		n     int
+	}{{[]int{10}, map[int]int{10: 0}, 12}, {[]int{1, 10, 15}, map[int]int{1: 0, 10: 1, 15: 2}, 15}, {[]int{3, 40}, map[int]int{1: 0, 2: 1}, 12}, {nil, nil, 12}} {
+		got := cardLines(12, len(tc.lines), func(i int) int { return tc.lines[i] })
+		if len(got) != tc.n {
+			t.Fatalf("%v: %d lines, want %d", tc.lines, len(got), tc.n)
+		}
+		for i, at := range got {
+			want, ok := tc.want[i+1]
+			if !ok {
+				want = -1
+			}
+			if at != want {
+				t.Fatalf("%v: line %d prints entry %d, want %d", tc.lines, i+1, at, want)
+			}
+		}
+	}
+}

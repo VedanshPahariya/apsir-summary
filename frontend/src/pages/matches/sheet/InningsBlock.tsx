@@ -7,12 +7,10 @@ import { SimpleSelect } from "@/components/common/select";
 import { PlayerService, type Q } from "@/lib/api";
 import { useReference } from "@/lib/refdata";
 import { cn } from "@/lib/utils";
-import { BAT_ROWS, blankBat, blankBowl, type BatRow, type BowlRow, type InningsDraft, type MB, milestoneColumns, milestoneOpen, type PickedPlayer, TEAM_MILESTONES } from "./draft";
+import { BAT_ROWS, blankBat, blankBowl, chooseHow, MAX_ROWS, type BatRow, type BowlRow, type InningsDraft, type MB, milestoneColumns, milestoneOpen, type PickedPlayer, TEAM_MILESTONES } from "./draft";
 import { PlayerCell } from "./PlayerCell";
 import type { SaveFailure } from "./save";
 import { Computed, LineField, LineInput, lineControl, NumCell, SelectCell } from "./ui";
-
-const MAX_ROWS = 20;
 
 export interface InningsBlockProps {
   index: 0 | 1;
@@ -25,6 +23,8 @@ export interface InningsBlockProps {
   /** Everyone the sheet names for each side, in either innings: offered first. */
   battingSide: PickedPlayer[];
   bowlingSide: PickedPlayer[];
+  /** The fielding side's wicket keeper, written on the other innings. */
+  fieldingKeeper: PickedPlayer | null;
   /** Go's saved view of this innings, for the computed figures. */
   view?: Q.InningsView;
   stale: boolean;
@@ -251,7 +251,7 @@ function BandTitle({ children, aside }: { children: ReactNode; aside?: ReactNode
 
 // ── Batting ────────────────────────────────────────────────────────────
 
-function BattingTable({ inn, onChange, battingTeamName, bowlingTeamId, bowlingTeamName, disabled, failure, dismissals, bowlSheetPlayers, batSheetPlayers }: InningsBlockProps & {
+function BattingTable({ inn, fieldingKeeper, onChange, battingTeamName, bowlingTeamId, bowlingTeamName, disabled, failure, dismissals, bowlSheetPlayers, batSheetPlayers }: InningsBlockProps & {
   disabled?: boolean;
   failure?: SaveFailure;
   dismissals: Q.RefItem[];
@@ -317,7 +317,7 @@ function BattingTable({ inn, onChange, battingTeamName, bowlingTeamId, bowlingTe
                     />
                   </td>
                   <td>
-                    <SelectCell r={i} c="how" aria-label={`How out, batter ${i + 1}`} value={r.how} onValue={(v) => upd(i, { how: v })} disabled={disabled || !r.player} invalid={!!e("dismissal_type_id")} title={e("dismissal_type_id")}>
+                    <SelectCell r={i} c="how" aria-label={`How out, batter ${i + 1}`} value={r.how} onValue={(v) => upd(i, chooseHow(r, v, flags(v), fieldingKeeper))} disabled={disabled || !r.player} invalid={!!e("dismissal_type_id")} title={e("dismissal_type_id")}>
                       <option value="">{r.player ? "Did not bat" : ""}</option>
                       {dismissals.map((d) => (
                         <option key={d.id} value={d.id} disabled={!d.is_active && d.id !== r.how}>

@@ -171,16 +171,16 @@ export function milestoneColumns(rows: BatRow[]): number[] {
 }
 
 function inningsFrom(iv: Q.InningsView): InningsDraft {
-  const batting = (iv.batting ?? []).map<BatRow>((b) => ({
+  const batRow = (b: Q.BattingView): BatRow => ({
     id: b.id, player: ref(b.player), how: b.how_out?.id ?? "", fielder: ref(b.fielder), fielderName: b.fielder ? "" : (b.fielder_name ?? ""),
     bowler: ref(b.bowler), runs: b.did_not_bat ? "" : str(b.runs), minutes: str(b.minutes), balls: str(b.balls),
     fours: b.did_not_bat || !b.fours ? "" : str(b.fours), sixes: b.did_not_bat || !b.sixes ? "" : str(b.sixes),
     milestones: Object.fromEntries((b.milestones ?? []).map((m) => [m.milestone_runs, { minutes: str(m.minutes), balls: str(m.balls) }])),
-  }));
-  const bowling = (iv.bowling ?? []).map<BowlRow>((b) => ({
+  });
+  const bowlRow = (b: Q.BowlingView): BowlRow => ({
     id: b.id, player: ref(b.player), type: b.bowling_type?.id ?? "", overs: b.overs.overs, maidens: str(b.maidens), runs: str(b.runs_conceded),
     wickets: str(b.wickets), wides: str(b.wides), noBalls: str(b.no_balls),
-  }));
+  });
   const fowCount = Math.max(FOW_COLS, ...(iv.fall_of_wickets ?? []).map((f) => f.wicket_number));
   const fow = Array.from({ length: fowCount }, blankFow);
   for (const f of iv.fall_of_wickets ?? []) {
@@ -196,14 +196,27 @@ function inningsFrom(iv: Q.InningsView): InningsDraft {
       closure: iv.closure ?? "", comments: iv.comments ?? "",
     },
     extras: { byes: zeroBlank(ex.byes), legByes: zeroBlank(ex.leg_byes), wides: zeroBlank(ex.wides), noBalls: zeroBlank(ex.no_balls), penalty: zeroBlank(ex.penalty_runs) },
-    batting: pad(batting, BAT_ROWS, blankBat),
-    bowling: pad(bowling, BOWL_ROWS, blankBowl),
+    batting: place(iv.batting ?? [], (b) => b.batting_position, batRow, BAT_ROWS, blankBat),
+    bowling: place(iv.bowling ?? [], (b) => b.bowling_order, bowlRow, BOWL_ROWS, blankBowl),
     fow,
     teamMilestones: TEAM_MILESTONES.map((r) => {
       const m = (iv.team_milestones ?? []).find((x) => x.milestone_runs === r);
       return m ? { minutes: str(m.minutes), balls: str(m.balls) } : blankMB();
     }),
   };
+}
+
+/** MAX_ROWS is the most rows a card can have. */
+export const MAX_ROWS = 20;
+
+/** place puts each saved row back on the line it was written on, leaving
+ *  blank lines where the scorer left them. Numbers that do not fit the card
+ *  (entered elsewhere) fall back to plain order. */
+function place<S, T>(rows: S[], line: (s: S) => number, make: (s: S) => T, n: number, blank: () => T): T[] {
+  if (rows.some((r) => line(r) < 1 || line(r) > MAX_ROWS)) return pad(rows.map(make), n, blank);
+  const out = pad<T>([], Math.max(n, ...rows.map(line)), blank);
+  for (const r of rows) out[line(r) - 1] = make(r);
+  return out;
 }
 
 /** fromScorecard builds the sheet from Go's read model. The paper card holds
@@ -250,6 +263,8 @@ export interface Indexed<T> {
   rows: number[];
 }
 
+/** The position sent is the line on the card, so a batter written on line 10
+ *  stays on line 10 whatever is filled in before or after. */
 export function battingInput(inn: InningsDraft): Indexed<C.BattingEntryInput> {
   const rows: number[] = [];
   const entries: C.BattingEntryInput[] = [];
@@ -258,7 +273,7 @@ export function battingInput(inn: InningsDraft): Indexed<C.BattingEntryInput> {
     rows.push(i);
     const milestones = milestoneKeys(r).map((k) => mbInput(k, r.milestones[k])).filter((m): m is C.MilestoneInput => m !== null);
     entries.push({
-      id: r.id || undefined, batting_position: entries.length + 1, player_id: r.player.id, dismissal_type_id: r.how || null,
+      id: r.id || undefined, batting_position: i + 1, player_id: r.player.id, dismissal_type_id: r.how || null,
       fielder_player_id: r.fielder?.id ?? null, fielder_name: r.fielder ? null : r.fielderName.trim() || null, bowler_player_id: r.bowler?.id ?? null,
       runs: nz(r.runs), minutes: num(r.minutes), balls: num(r.balls), fours: nz(r.fours), sixes: nz(r.sixes), milestones,
     });
@@ -273,35 +288,50 @@ export function bowlingInput(inn: InningsDraft): Indexed<C.BowlingEntryInput> {
     if (!bowlRowUsed(r) || !r.player) return;
     rows.push(i);
     entries.push({
-      id: r.id || undefined, bowling_order: entries.length + 1, player_id: r.player.id, bowling_type_id: r.type || null, overs: r.overs.trim() || "0",
+      id: r.id || undefined, bowling_order: i + 1, player_id: r.player.id, bowling_type_id: r.type || null, overs: r.overs.trim() || "0",
       maidens: nz(r.maidens), runs_conceded: nz(r.runs), wickets: nz(r.wickets), wides: nz(r.wides), no_balls: nz(r.noBalls),
     });
   });
   return { entries, rows };
 }
 
-/** positionOf maps a sheet batting row index to the batting position that
- *  battingInput gives it (blank rows are skipped). */
-export function positionMap(inn: InningsDraft): Map<number, number> {
-  const out = new Map<number, number>();
-  battingInput(inn).rows.forEach((row, i) => out.set(row + 1, i + 1));
+export interface FowGap {
+  /** Index of the column in fowInput(...).entries. */
+  entry: number;
+  wicket: number;
+  ogBat: number;
+  why: "missing" | "not-out";
+}
+
+/** fowGaps finds OG Bat numbers that cannot be saved yet: that line has no
+ *  batter, or the batter is not marked out. wicketTypes holds the dismissals
+ *  that count as a wicket; undefined while they are still loading. */
+export function fowGaps(inn: InningsDraft, wicketTypes?: ReadonlySet<string>): FowGap[] {
+  const out: FowGap[] = [];
+  inn.fow.filter(fowUsed).forEach((f, entry) => {
+    const og = num(f.ogBat);
+    if (og === null) return;
+    const r = inn.batting[og - 1];
+    const why = !r?.player ? "missing" : wicketTypes && !wicketTypes.has(r.how) ? "not-out" : null;
+    if (why) out.push({ entry, wicket: inn.fow.indexOf(f) + 1, ogBat: og, why });
+  });
   return out;
 }
 
 /** fowInput turns the FOW grid into entries. ogBat on the sheet is the row
- *  number on the card; entryIdByPosition comes from the saved batting card. */
-export function fowInput(inn: InningsDraft, entryIdByPosition: Map<number, string>): Indexed<C.FOWInput> {
+ *  number on the card; entryIdByPosition comes from the saved batting card.
+ *  A wicket whose batter cannot be named yet is sent without one. */
+export function fowInput(inn: InningsDraft, entryIdByPosition: Map<number, string>, wicketTypes?: ReadonlySet<string>): Indexed<C.FOWInput> {
   const rows: number[] = [];
   const entries: C.FOWInput[] = [];
-  const pos = positionMap(inn);
+  const gaps = new Set(fowGaps(inn, wicketTypes).map((g) => g.entry));
   inn.fow.forEach((f, i) => {
     if (!fowUsed(f)) return;
     rows.push(i);
     const og = num(f.ogBat);
-    const position = og === null ? undefined : pos.get(og);
     entries.push({
       wicket_number: i + 1, score: nz(f.score), over: f.over.trim() || null,
-      outgoing_batting_entry_id: position === undefined ? null : (entryIdByPosition.get(position) ?? null),
+      outgoing_batting_entry_id: og === null || gaps.has(entries.length) ? null : (entryIdByPosition.get(og) ?? null),
     });
   });
   return { entries, rows };
@@ -354,6 +384,42 @@ export function inningsMetaInput(inn: InningsDraft, matchTime?: string | null): 
     duration_minutes: num(m.duration), captain_player_id: m.captain?.id ?? null, wicketkeeper_player_id: m.keeper?.id ?? null,
     overs: m.overs.trim() || null, wickets: num(m.wickets), status, closure: m.closure || null, comments: m.comments.trim() || null,
   };
+}
+
+// ── Entry in any order ─────────────────────────────────────────────────
+
+/** adoptSaved gives the draft the ids of rows a partly failed save already
+ *  stored, so saving again updates them instead of adding them twice. */
+export function adoptSaved(d: SheetDraft, saved: SheetDraft): SheetDraft {
+  const rows = <R extends { id: string; player: PickedPlayer | null }>(own: R[], stored: R[]): R[] =>
+    own.map((r) => {
+      const id = r.player ? stored.find((s) => s.player?.id === r.player!.id)?.id : undefined;
+      return id && id !== r.id ? { ...r, id } : r;
+    });
+  const one = (x: InningsDraft, b: InningsDraft): InningsDraft =>
+    b.id && b.number === x.number && (!x.id || x.id === b.id) ? { ...x, id: b.id, batting: rows(x.batting, b.batting), bowling: rows(x.bowling, b.bowling) } : x;
+  return { ...d, innings: [one(d.innings[0], saved.innings[0]), one(d.innings[1], saved.innings[1])] };
+}
+
+/** chooseHow changes how a batter was out. A bowler or fielder that the new
+ *  dismissal does not allow is cleared, because its cell is then disabled and
+ *  the row could not be corrected; a stumping takes the known keeper. */
+export function chooseHow(r: BatRow, how: string, flags: Record<string, unknown> | undefined, keeper: PickedPlayer | null): BatRow {
+  const out = { ...r, how };
+  if (!how || flags?.bowler_rule === "forbidden") out.bowler = null;
+  if (!how || flags?.fielder_rule === "forbidden") {
+    out.fielder = null;
+    out.fielderName = "";
+  }
+  return flags?.fielder_must_be_keeper ? fillKeeper(out, keeper) : out;
+}
+
+const fillKeeper = (r: BatRow, keeper: PickedPlayer | null): BatRow => (keeper && !r.fielder && !r.fielderName.trim() ? { ...r, fielder: keeper } : r);
+
+/** creditKeeper fills stumpings that were written before the keeper was
+ *  known. A fielder the scorer named is never changed. */
+export function creditKeeper(inn: InningsDraft, keeper: PickedPlayer | null, keeperOnly: ReadonlySet<string>): InningsDraft {
+  return { ...inn, batting: inn.batting.map((r) => (r.player && keeperOnly.has(r.how) ? fillKeeper(r, keeper) : r)) };
 }
 
 // ── Squads built from the sheet ────────────────────────────────────────
@@ -415,6 +481,36 @@ export function sideConflicts(d: SheetDraft, squads: Map<string, string[]>, rost
       const kind = teamConflict(player.id, { own: squads.get(teamId) ?? [], other, ownRoster: rosters.get(teamId) ?? [], otherRoster: rosters.get(otherId) ?? [] });
       if ((kind === "other-side" || kind === "other-roster") && !out.some((c) => c.player.id === player.id)) out.push({ player, teamId, otherId });
     }
+  }
+  return out;
+}
+
+export interface KeeperConflict {
+  innings: 0 | 1;
+  /** Index of the row in battingInput(...).entries. */
+  entry: number;
+  fielder: PickedPlayer;
+  keeper: PickedPlayer;
+  /** The innings whose "Wicket keeper" line names the keeper. */
+  keeperInnings: 0 | 1;
+}
+
+/** keeperConflicts finds stumpings credited to someone other than the
+ *  fielding side's wicket keeper. That keeper is written on the innings the
+ *  side bats in, so it is often filled in after the stumping. While it is
+ *  blank there is nothing to compare. keeperOnly holds the dismissal types
+ *  only a keeper can make. */
+export function keeperConflicts(d: SheetDraft, keeperOnly: ReadonlySet<string>): KeeperConflict[] {
+  const out: KeeperConflict[] = [];
+  for (const i of [0, 1] as const) {
+    const o = i === 0 ? 1 : 0;
+    const inn = d.innings[i];
+    const keeper = d.innings[o].meta.keeper;
+    if (!keeper || d.innings[o].battingTeamId !== otherTeam(d.header, inn.battingTeamId)) continue;
+    battingInput(inn).rows.forEach((row, entry) => {
+      const r = inn.batting[row];
+      if (keeperOnly.has(r.how) && r.fielder && r.fielder.id !== keeper.id) out.push({ innings: i, entry, fielder: r.fielder, keeper, keeperInnings: o });
+    });
   }
   return out;
 }

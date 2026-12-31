@@ -43,6 +43,9 @@ type fakeServer struct {
 	failPath   string
 	failStatus int
 	reference  map[string]any // GET /reference
+	// refuse answers 422 with the returned details when it returns any.
+	refuse func(method, path string, body []byte) map[string][]string
+	bodies map[string][]byte // last body per "METHOD path"
 }
 
 func newFake(t *testing.T) *fakeServer {
@@ -70,8 +73,20 @@ func (f *fakeServer) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	f.calls = append(f.calls, r.Method+" "+path)
+	if f.bodies == nil {
+		f.bodies = map[string][]byte{}
+	}
+	f.bodies[r.Method+" "+path] = body
+	var refused map[string][]string
+	if f.refuse != nil {
+		refused = f.refuse(r.Method, path, body)
+	}
 	f.mu.Unlock()
 	switch {
+	case refused != nil:
+		w.WriteHeader(422)
+		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": map[string]any{"code": "DISMISSAL_RULE",
+			"message": "A stumping must be credited to the innings wicketkeeper.", "details": refused}})
 	case f.failPath != "" && strings.HasPrefix(path, f.failPath):
 		w.WriteHeader(f.failStatus)
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": map[string]any{"code": "SERVER_ERROR", "message": "Server error."}})
@@ -184,6 +199,8 @@ func (f *fakeServer) handle(w http.ResponseWriter, r *http.Request) {
 			rows = []map[string]any{}
 		}
 		f.ok(w, rows, map[string]any{"has_more": false, "next_after_id": nil})
+	case r.Method == "GET" && strings.HasPrefix(path, "/innings/") && strings.Count(path, "/") == 3:
+		f.ok(w, []map[string]any{}, nil)
 	case r.Method == "GET":
 		f.ok(w, map[string]any{}, nil)
 	default:

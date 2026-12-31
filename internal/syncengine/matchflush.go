@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,9 +21,17 @@ import (
 // the server-side squad, so every match change goes through BE's REST
 // endpoints in dependency order while this device holds the match lock:
 //
-//	create match → lock → header → squads → innings deletes → innings
-//	creates → innings updates → extras → batting → bowling → FOW →
-//	milestones → overs → result
+//	create match → lock → header → squads → innings deletes → every
+//	innings' create and header → per innings: extras → batting → bowling →
+//	FOW → milestones → overs → result
+//
+// All innings headers go before any section: a stumping in one innings is
+// checked against the wicketkeeper stored on the other one.
+//
+// A part the server refuses does not take the rest of the match with it:
+// the other parts are still sent and only that part is marked rejected.
+// Parts that depend on it (fall of wickets on batting, the result on every
+// card) are held back. The next edit of the match sends them all again.
 //
 // Every call sends the device's current full state (PUT replaces), so a
 // retry after a lost response is safe.
@@ -42,11 +51,30 @@ var (
 type flushMut struct {
 	id, typ, rid, op string
 	fields           map[string]any
+	innings          string // the innings of a section row
 }
+
+// codeWaiting marks changes held back until another part is corrected.
+const codeWaiting = "WAITING_ON_CORRECTION"
+
+// headerPart is the innings' own fields, next to the section names.
+const headerPart = "header"
 
 type inningsPlan struct {
 	create, update, delete bool
 	sections               map[string]bool // extras, batting, bowling, fow, milestones, overs
+	// refused holds the server's verdict per part ("header" or a section).
+	refused map[string]*apiclient.APIError
+	// rowIDs are the entry ids of a refused section, in the order sent.
+	rowIDs map[string][]string
+}
+
+// held reports a section that was not sent because another part was refused.
+func (ip *inningsPlan) held(sec string) bool {
+	if sec == headerPart || ip.refused[sec] != nil {
+		return false
+	}
+	return ip.refused[headerPart] != nil || (sec == "fow" && ip.refused["batting"] != nil)
 }
 
 type matchPlan struct {
@@ -103,8 +131,13 @@ func (e *Engine) flushRoots(ctx context.Context) ([]string, error) {
 func (e *Engine) claim(ctx context.Context, matchID string) (*matchPlan, error) {
 	p := &matchPlan{matchID: matchID, header: map[string]bool{}, squads: map[string]bool{}, innings: map[string]*inningsPlan{}}
 	err := e.commit(ctx, func(a *applier) error {
+		// A new edit is the scorer's correction: what was rejected before is
+		// sent again with it, so nothing stays behind waiting for a Resend.
+		// Not when the match is being deleted.
 		rows, err := a.tx.QueryContext(ctx, fmt.Sprintf(`SELECT mutation_id, resource_type, resource_id, op, fields FROM outbox
-			WHERE root_id = ? AND resource_type IN (%s) AND (status = 'pending' OR (status = 'deferred' AND coalesce(next_attempt_at, '') <= ?))
+			WHERE root_id = ? AND resource_type IN (%s) AND (status = 'pending' OR (status = 'deferred' AND coalesce(next_attempt_at, '') <= ?)
+				OR (status = 'rejected' AND NOT EXISTS (SELECT 1 FROM outbox d WHERE d.resource_type = 'matches' AND d.resource_id = outbox.root_id
+					AND d.op = 'delete' AND d.status IN ('pending', 'deferred'))))
 			ORDER BY seq`, sqlIn(MatchTypes)), matchID, now())
 		if err != nil {
 			return err
@@ -122,7 +155,7 @@ func (e *Engine) claim(ctx context.Context, matchID string) (*matchPlan, error) 
 		rows.Close()
 		nowS := now()
 		for _, m := range p.muts {
-			if _, err := a.tx.ExecContext(ctx, `UPDATE outbox SET status = 'in_flight', batch_id = NULL, first_sent_at = coalesce(first_sent_at, ?),
+			if _, err := a.tx.ExecContext(ctx, `UPDATE outbox SET status = 'in_flight', batch_id = NULL, error_code = NULL, error_details = NULL, first_sent_at = coalesce(first_sent_at, ?),
 				last_attempt_at = ?, attempts = attempts + 1, updated_at = ? WHERE mutation_id = ?`, nowS, nowS, nowS, m.id); err != nil {
 				return err
 			}
@@ -139,13 +172,13 @@ func (e *Engine) claim(ctx context.Context, matchID string) (*matchPlan, error) 
 	inn := func(id string) *inningsPlan {
 		ip := p.innings[id]
 		if ip == nil {
-			ip = &inningsPlan{sections: map[string]bool{}}
+			ip = &inningsPlan{sections: map[string]bool{}, refused: map[string]*apiclient.APIError{}, rowIDs: map[string][]string{}}
 			p.innings[id] = ip
 			p.inningsOrder = append(p.inningsOrder, id)
 		}
 		return ip
 	}
-	for _, m := range p.muts {
+	for i, m := range p.muts {
 		switch m.typ {
 		case "matches":
 			switch m.op {
@@ -185,7 +218,11 @@ func (e *Engine) claim(ctx context.Context, matchID string) (*matchPlan, error) 
 			ip := inn(m.rid)
 			switch m.op {
 			case "create":
-				ip.create = true
+				// An earlier attempt may have created it (the pull then gave it
+				// a version): update it, with the newer-copy check.
+				var v int64
+				_ = r.QueryRowContext(ctx, "SELECT version FROM innings WHERE id = ?", m.rid).Scan(&v)
+				ip.create, ip.update = v == 0, true
 				ip.sections["extras"] = true
 			case "delete":
 				ip.delete = true
@@ -200,6 +237,7 @@ func (e *Engine) claim(ctx context.Context, matchID string) (*matchPlan, error) 
 			}
 		default:
 			innID := e.inningsOf(ctx, m)
+			p.muts[i].innings = innID
 			if innID != "" {
 				inn(innID).sections[sectionOf[m.typ]] = true
 			}
@@ -307,17 +345,149 @@ func (e *Engine) flushRelease(ctx context.Context, p *matchPlan, status, code st
 	})
 }
 
-// flushDone marks the flushed mutations applied. Rows deleted on the device
-// are removed now (sections the server re-creates have no shared ids).
+// verdict returns the server's refusal of the data itself, or nil when err
+// is anything else (connection, session, server fault, lock): those stop the
+// whole flush and are handled by flushMatch.
+func verdict(err error) *apiclient.APIError {
+	ae := apiclient.AsAPI(err)
+	if ae == nil || ae.Status >= 500 || ae.Status == 401 || ae.Status == 429 {
+		return nil
+	}
+	switch ae.Code {
+	case "CLIENT_UPGRADE_REQUIRED", "MATCH_LOCKED", "MATCH_FINALIZED":
+		return nil
+	}
+	return ae
+}
+
+// anyRefused reports whether the server refused a part of any innings.
+func (p *matchPlan) anyRefused() bool {
+	for _, ip := range p.innings {
+		if len(ip.refused) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// refusal says why a change of a finished flush did not reach the server:
+// the server's verdict on its part, or that it waits for another part. An
+// empty code means it was accepted.
+func (p *matchPlan) refusal(m flushMut) (code string, details map[string]any) {
+	waiting := func(msg, step string) (string, map[string]any) {
+		return codeWaiting, map[string]any{"message": msg, "step": step}
+	}
+	refused := func(part string, ae *apiclient.APIError) (string, map[string]any) {
+		return ae.Code, map[string]any{"message": ae.Message, "step": part, "details": ae.Details}
+	}
+	switch m.typ {
+	case "matches":
+		if !p.result || m.op == "delete" || !p.anyRefused() {
+			return "", nil
+		}
+		for k, v := range m.fields {
+			if resultFields[k] && (m.op != "create" || v != nil) {
+				return waiting("The match details are saved on the server. The result is sent once the scorecard is corrected.", "result")
+			}
+		}
+	case "innings":
+		ip := p.innings[m.rid]
+		if ip == nil || m.op == "delete" {
+			return "", nil
+		}
+		header, extras := m.op == "create", m.op == "create"
+		for k := range m.fields {
+			if extrasFields[k] {
+				extras = true
+			} else {
+				header = true
+			}
+		}
+		if ae := ip.refused[headerPart]; ae != nil {
+			if header {
+				return refused(headerPart, ae)
+			}
+			return waiting("Not sent yet: the innings details must be corrected first.", "extras")
+		}
+		if ae := ip.refused["extras"]; ae != nil && extras {
+			return refused("extras", ae)
+		}
+	default:
+		ip, sec := p.innings[m.innings], sectionOf[m.typ]
+		if ip == nil || sec == "" {
+			return "", nil
+		}
+		if ip.held(sec) {
+			if ip.refused[headerPart] != nil {
+				return waiting("Not sent yet: the innings details must be corrected first.", sec)
+			}
+			return waiting("Not sent yet: the batting card must be corrected first.", sec)
+		}
+		ae := ip.refused[sec]
+		if ae == nil {
+			return "", nil
+		}
+		// Each row gets its own messages; rows the server did not name wait,
+		// because a card is accepted or refused as a whole.
+		own, anyNamed := map[string][]string{}, false
+		for k, v := range ae.Details {
+			parts := strings.Split(k, ".")
+			if len(parts) < 2 || parts[0] != "entries" {
+				continue
+			}
+			i, err := strconv.Atoi(parts[1])
+			if err != nil || i < 0 || i >= len(ip.rowIDs[sec]) {
+				continue
+			}
+			anyNamed = true
+			if ip.rowIDs[sec][i] == m.rid {
+				own[k] = v
+			}
+		}
+		if anyNamed && len(own) == 0 {
+			return waiting("Not sent yet: another row on this card must be corrected first.", sec)
+		}
+		if len(own) > 0 {
+			return ae.Code, map[string]any{"message": ae.Message, "step": sec, "details": own}
+		}
+		return refused(sec, ae)
+	}
+	return "", nil
+}
+
+// flushDone settles a flush that ran to the end: accepted changes are marked
+// applied, changes of a refused or held part rejected. Rows deleted on the
+// device are removed once accepted (sections the server re-creates have no
+// shared ids).
 func (e *Engine) flushDone(ctx context.Context, p *matchPlan) error {
 	return e.commit(ctx, func(a *applier) error {
+		kept := map[string]bool{} // rows with a change that was not accepted
 		for _, m := range p.muts {
+			if code, details := p.refusal(m); code != "" {
+				kept[m.typ+":"+m.rid] = true
+				b, _ := json.Marshal(details)
+				if _, err := a.tx.ExecContext(ctx, `UPDATE outbox SET status = 'rejected', error_code = ?, error_details = ?, next_attempt_at = NULL, updated_at = ?
+					WHERE mutation_id = ? AND status = 'in_flight'`, code, string(b), now(), m.id); err != nil {
+					return err
+				}
+				continue
+			}
 			if _, err := a.tx.ExecContext(ctx, `UPDATE outbox SET status = 'applied', error_code = NULL, error_details = NULL, updated_at = ?
 				WHERE mutation_id = ? AND status = 'in_flight'`, now(), m.id); err != nil {
 				return err
 			}
 		}
 		for _, m := range p.muts {
+			if kept[m.typ+":"+m.rid] {
+				if ok, err := a.exists(m.typ, m.rid); err != nil {
+					return err
+				} else if ok {
+					if err := a.setState(m.typ, m.rid, "rejected"); err != nil {
+						return err
+					}
+				}
+				continue
+			}
 			var deleted sql.NullString
 			err := a.tx.QueryRowContext(ctx, fmt.Sprintf("SELECT deleted_at FROM %q WHERE id = ?", m.typ), m.rid).Scan(&deleted)
 			if err == sql.ErrNoRows {
@@ -340,7 +510,9 @@ func (e *Engine) flushDone(ctx context.Context, p *matchPlan) error {
 	})
 }
 
-// runPlan performs the REST calls; it returns the failing step's name.
+// runPlan performs the REST calls. It returns the failing step's name when
+// the flush cannot go on; a refused innings part is recorded in the plan
+// (inningsPlan.refused) and the rest is still sent.
 func (e *Engine) runPlan(ctx context.Context, p *matchPlan) (string, error) {
 	api := e.cfg.API
 	mid := url.PathEscape(p.matchID)
@@ -411,7 +583,7 @@ func (e *Engine) runPlan(ctx context.Context, p *matchPlan) (string, error) {
 	// Innings: deletes, then creates (lower numbers first), then updates.
 	for _, id := range p.inningsOrder {
 		ip := p.innings[id]
-		if ip.delete && !ip.create {
+		if ip.delete { // a create that never arrived answers NOT_FOUND
 			if _, err := api.Do(ctx, apiclient.Request{Method: "DELETE", Path: "/innings/" + url.PathEscape(id), Auth: true}, nil); err != nil && !apiclient.HasCode(err, "NOT_FOUND") {
 				return "delete_innings", err
 			}
@@ -426,6 +598,7 @@ func (e *Engine) runPlan(ctx context.Context, p *matchPlan) (string, error) {
 		}
 	}
 	sort.SliceStable(order, func(i, j int) bool { return numbers[order[i]] < numbers[order[j]] })
+	live := order[:0]
 	for _, id := range order {
 		ip := p.innings[id]
 		if ip.delete {
@@ -438,48 +611,76 @@ func (e *Engine) runPlan(ctx context.Context, p *matchPlan) (string, error) {
 		if inn == nil || inn["deleted_at"] != nil {
 			continue
 		}
-		iid := url.PathEscape(id)
-		if ip.create {
-			body := pick(inn, "id", "innings_number", "batting_team_id", "started_at", "captain_player_id", "wicketkeeper_player_id")
-			dropNil(body)
-			if _, err := api.Do(ctx, apiclient.Request{Method: "POST", Path: "/matches/" + mid + "/innings", Auth: true, Body: body}, nil); err != nil {
-				if !e.exists(ctx, "/innings/"+iid) {
-					return "create_innings", err
-				}
+		live = append(live, id)
+		if step, err := e.sendInningsHeader(ctx, mid, id, inn, ip); err != nil {
+			ae := verdict(err)
+			if ae == nil {
+				return step, err
 			}
+			ip.refused[headerPart] = ae
 		}
-		if ip.create || ip.update {
-			body := pick(inn, inningsFields...)
-			if lb, ok := inn["legal_balls"].(int64); ok {
-				body["overs"] = overs.MustNotation(int(lb))
-			} else {
-				body["overs"] = nil
-			}
-			if _, err := api.Do(ctx, apiclient.Request{Method: "PATCH", Path: "/innings/" + iid, Auth: true, Body: body}, nil); err != nil {
-				return "innings", err
-			}
-		}
+	}
+	for _, id := range live {
+		ip := p.innings[id]
 		for _, sec := range []string{"extras", "batting", "bowling", "fow", "milestones", "overs"} {
-			if !ip.sections[sec] {
+			if !ip.sections[sec] || ip.held(sec) {
 				continue
 			}
 			body, err := e.sectionBody(ctx, sec, id)
 			if err != nil {
 				return "read", err
 			}
-			path := "/innings/" + iid + "/" + map[string]string{"extras": "extras", "batting": "batting", "bowling": "bowling",
+			path := "/innings/" + url.PathEscape(id) + "/" + map[string]string{"extras": "extras", "batting": "batting", "bowling": "bowling",
 				"fow": "fall-of-wickets", "milestones": "milestones", "overs": "overs"}[sec]
 			if _, err := api.PutSection(ctx, path, body); err != nil {
-				return sec, err
+				ae := verdict(err)
+				if ae == nil {
+					return sec, err
+				}
+				e.cfg.Log.Warn("flush: the server refused a section; the rest of the match is still sent", "match", p.matchID, "section", sec, "code", ae.Code)
+				ip.refused[sec] = ae
+				if entries, ok := body["entries"].([]map[string]any); ok {
+					for _, en := range entries {
+						rid, _ := en["id"].(string)
+						ip.rowIDs[sec] = append(ip.rowIDs[sec], rid)
+					}
+				}
 			}
 		}
 	}
-	if p.result {
+	// A result completes the match, so it waits until every card is there.
+	if p.result && !p.anyRefused() {
 		body := pick(match, "result_type_id", "winner_team_id", "win_margin", "win_margin_type", "result_text", "player_of_match_id")
 		if body["result_type_id"] != nil {
 			if _, err := api.PutSection(ctx, "/matches/"+mid+"/result", body); err != nil {
 				return "result", err
 			}
+		}
+	}
+	return "", nil
+}
+
+// sendInningsHeader creates the innings if needed and sends its own fields.
+func (e *Engine) sendInningsHeader(ctx context.Context, mid, id string, inn map[string]any, ip *inningsPlan) (string, error) {
+	api, iid := e.cfg.API, url.PathEscape(id)
+	if ip.create {
+		body := pick(inn, "id", "innings_number", "batting_team_id", "started_at", "captain_player_id", "wicketkeeper_player_id")
+		dropNil(body)
+		if _, err := api.Do(ctx, apiclient.Request{Method: "POST", Path: "/matches/" + mid + "/innings", Auth: true, Body: body}, nil); err != nil {
+			if !e.exists(ctx, "/innings/"+iid) {
+				return "create_innings", err
+			}
+		}
+	}
+	if ip.create || ip.update {
+		body := pick(inn, inningsFields...)
+		if lb, ok := inn["legal_balls"].(int64); ok {
+			body["overs"] = overs.MustNotation(int(lb))
+		} else {
+			body["overs"] = nil
+		}
+		if _, err := api.Do(ctx, apiclient.Request{Method: "PATCH", Path: "/innings/" + iid, Auth: true, Body: body}, nil); err != nil {
+			return "innings", err
 		}
 	}
 	return "", nil

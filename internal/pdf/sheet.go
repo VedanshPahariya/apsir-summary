@@ -212,8 +212,48 @@ func sheetInnings(sc *query.Scorecard) []query.InningsView {
 func (s *sheet) headH() float64   { return (titleBarH + 2*lineH + 0.8) * s.k }
 func (s *sheet) resultH() float64 { return (2*lineH + 1.4) * s.k }
 
+// cardLines says which entry is printed on each line of a card (-1 = blank),
+// by the line it was written on, because OG Bat refers to that number. Lines
+// that do not fit the card fall back to plain order.
+func cardLines(least, n int, line func(i int) int) []int {
+	const most = 20
+	byLine, last := true, least
+	used := map[int]bool{}
+	for i := range n {
+		l := line(i)
+		if l < 1 || l > most || used[l] {
+			byLine = false
+		}
+		used[l] = true
+		last = max(last, l)
+	}
+	if !byLine {
+		last = max(least, n)
+	}
+	out := make([]int, last)
+	for i := range out {
+		out[i] = -1
+	}
+	for i := range n {
+		if byLine {
+			out[line(i)-1] = i
+		} else {
+			out[i] = i
+		}
+	}
+	return out
+}
+
+func batLines(iv *query.InningsView) []int {
+	return cardLines(batRows, len(iv.Batting), func(i int) int { return iv.Batting[i].BattingPosition })
+}
+
+func bowlLines(iv *query.InningsView) []int {
+	return cardLines(bowlRows, len(iv.Bowling), func(i int) int { return iv.Bowling[i].BowlingOrder })
+}
+
 func tableRows(iv *query.InningsView) int {
-	return max(1+max(batRows, len(iv.Batting)), 1+max(bowlRows, len(iv.Bowling))+2)
+	return max(1+len(batLines(iv)), 1+len(bowlLines(iv))+2)
 }
 
 // fowBlocks is how many grids of ten wickets the fall of wickets needs.
@@ -510,13 +550,13 @@ func (s *sheet) batting(iv *query.InningsView, x, y, w float64) float64 {
 	}
 	y = s.row(x, y, []cell{{"", c[0], 'h'}, {"Batter", c[1], 'h'}, {"How out", c[2], 'h'}, {"Fielder", c[3], 'h'}, {"Bowler", c[4], 'h'},
 		{"Runs", c[5], 'h'}, {"Min", c[6], 'h'}, {"Balls", c[7], 'h'}, {"4s", c[8], 'h'}, {"6s", c[9], 'h'}})
-	for i := 0; i < max(batRows, len(iv.Batting)); i++ {
+	for i, at := range batLines(iv) {
 		no := cell{strconv.Itoa(i+1) + ")", c[0], 'n'}
-		if i >= len(iv.Batting) {
+		if at < 0 {
 			y = s.row(x, y, []cell{no, {"", c[1], 0}, {"", c[2], 0}, {"", c[3], 0}, {"", c[4], 0}, {"", c[5], 0}, {"", c[6], 0}, {"", c[7], 0}, {"", c[8], 0}, {"", c[9], 0}})
 			continue
 		}
-		b := iv.Batting[i]
+		b := iv.Batting[at]
 		if b.DidNotBat || b.HowOut == nil {
 			y = s.row(x, y, []cell{no, {b.Player.Name, c[1], 0}, {"Did not bat", c[2], 'm'}, {"", c[3], 'b'}, {"", c[4], 'b'}, {"", c[5], 0}, {"", c[6], 0}, {"", c[7], 0}, {"", c[8], 0}, {"", c[9], 0}})
 			continue
@@ -539,10 +579,10 @@ func (s *sheet) bowling(iv *query.InningsView, x, y, w float64) float64 {
 	}
 	y = s.row(x, y, []cell{{"", c[0], 'h'}, {"Bowler", c[1], 'h'}, {"O", c[2], 'h'}, {"M", c[3], 'h'}, {"R", c[4], 'h'}, {"W", c[5], 'h'},
 		{"WD", c[6], 'h'}, {"NB", c[7], 'h'}, {"Bowler type", c[8], 'h'}})
-	for i := 0; i < max(bowlRows, len(iv.Bowling)); i++ {
+	for i, at := range bowlLines(iv) {
 		r := []cell{{strconv.Itoa(i+1) + ")", c[0], 'n'}, {"", c[1], 0}, {"", c[2], 0}, {"", c[3], 0}, {"", c[4], 0}, {"", c[5], 0}, {"", c[6], 0}, {"", c[7], 0}, {"", c[8], 0}}
-		if i < len(iv.Bowling) {
-			b := iv.Bowling[i]
+		if at >= 0 {
+			b := iv.Bowling[at]
 			for j, v := range []string{b.Player.Name, Dash(b.Overs.Overs), zero(b.Maidens), zero(b.RunsConceded), zero(b.Wickets), zero(b.Wides), zero(b.NoBalls), name(b.BowlingType)} {
 				r[j+1].v = v
 			}
