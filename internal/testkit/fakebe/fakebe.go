@@ -133,7 +133,10 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	case "/devices/wipe-confirm":
 		w.WriteHeader(http.StatusNoContent)
 	default:
-		fail(w, http.StatusNotFound, "NOT_FOUND", nil)
+		// Everything else needs a live session, as on the real server.
+		if s.auth(w, r) != nil {
+			fail(w, http.StatusNotFound, "NOT_FOUND", nil)
+		}
 	}
 }
 

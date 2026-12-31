@@ -152,7 +152,12 @@ func (c *Client) Do(ctx context.Context, req Request, out any) (Meta, error) {
 			return meta, nil
 		}
 		var ae *APIError
-		if req.Auth && !refreshed && errors.As(err, &ae) && ae.Status == http.StatusUnauthorized && ae.Code == "UNAUTHENTICATED" && c.creds != nil {
+		if req.Auth && errors.As(err, &ae) && ae.Status == http.StatusUnauthorized {
+			c.cfg.Log.Warn("the server answered 401", "method", req.Method, "path", req.Path, "reason", ae.Code, "renewed", refreshed)
+		}
+		// SESSION_REVOKED goes the same way: renewing asks the server for its
+		// final word, and a refusal there signs the user out (or wipes).
+		if req.Auth && !refreshed && c.creds != nil && sessionRefused(err) && !(req.Path == "/auth/logout" && ae.Code == "SESSION_REVOKED") {
 			// Report the token that was sent: another request may have renewed
 			// it meanwhile, and the new one must not be thrown away.
 			refreshed, refused = true, meta.sentToken
@@ -176,6 +181,13 @@ func (c *Client) Do(ctx context.Context, req Request, out any) (Meta, error) {
 			return meta, err
 		}
 	}
+}
+
+// sessionRefused reports a 401 about the sign-in itself. Other 401 codes (a
+// wrong password when confirming a change) are answers for the user.
+func sessionRefused(err error) bool {
+	ae := AsAPI(err)
+	return ae != nil && ae.Status == http.StatusUnauthorized && (ae.Code == "UNAUTHENTICATED" || ae.Code == "SESSION_REVOKED")
 }
 
 func backoff(min, max time.Duration, attempt int) time.Duration {

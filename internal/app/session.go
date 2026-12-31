@@ -95,7 +95,7 @@ func (k *Kernel) LogoutAll(ctx context.Context, password string) error {
 
 // onSessionEnd handles a server-ended session (desktop §3.4) or a wipe.
 func (k *Kernel) onSessionEnd(e auth.SessionEnd) {
-	k.Log.Warn("session ended by the server", "code", e.Code, "wipe", e.Wipe)
+	k.Log.Warn("session ended by the server", "reason", e.Code, "wipe", e.Wipe)
 	k.CloseUser()
 	reason := "session_revoked"
 	msg := apperr.Messages[apperr.SessionRevoked]
