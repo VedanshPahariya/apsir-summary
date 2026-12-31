@@ -394,3 +394,45 @@ func TestTokenLife(t *testing.T) {
 		}
 	}
 }
+
+// One sign-in lasts: 60 days of a request every 5 minutes, the app closed and
+// opened again every day, and a week without internet, with one login.
+func TestOneSignInLastsForMonths(t *testing.T) {
+	r := newRig(t, plain)
+	ctx := context.Background()
+	m := r.manager()
+	if _, err := m.Login(ctx, "scorer", "secret123"); err != nil {
+		t.Fatal(err)
+	}
+	for day := range 60 {
+		if day == 30 { // a week offline, opened every day
+			r.be.Down = true
+			for range 7 {
+				r.clk.Advance(24 * time.Hour)
+				m = r.manager()
+				if out, err := m.Startup(ctx); err != nil || out.State != StateReadyOffline {
+					t.Fatalf("offline: %+v %v", out, err)
+				}
+			}
+			r.be.Down = false
+		}
+		m = r.manager() // the app is opened again
+		if out, err := m.Startup(ctx); err != nil || out.State != StateReady {
+			t.Fatalf("day %d: %+v %v", day, out, err)
+		}
+		for range 8 * 12 { // eight hours of syncing
+			r.clk.Advance(5 * time.Minute)
+			if _, err := m.AccessToken(ctx); err != nil {
+				t.Fatalf("day %d: %v", day, err)
+			}
+			if _, err := m.cfg.API.Me(ctx); err != nil {
+				t.Fatalf("day %d: %v", day, err)
+			}
+		}
+		r.clk.Advance(16 * time.Hour)
+	}
+	if n := r.be.Calls["POST /auth/login"]; n != 1 {
+		t.Fatalf("%d sign-ins", n)
+	}
+	t.Logf("1 sign-in, %d automatic renewals", r.be.Calls["POST /auth/refresh"])
+}
