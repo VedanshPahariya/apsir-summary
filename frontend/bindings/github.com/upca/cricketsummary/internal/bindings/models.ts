@@ -93,6 +93,19 @@ export interface ServerRevisionPage {
 }
 
 /**
+ * ServerInfo is the server's renewal notice.
+ */
+export interface ServerInfo {
+    "show_popup": boolean;
+
+    /**
+     * HTML is the notice as the server wrote it. It is not trusted: the UI
+     * shows it in a frame that cannot run scripts.
+     */
+    "html": string;
+}
+
+/**
  * ServerStatus describes the server connection for the sign-in screen.
  */
 export interface ServerStatus {

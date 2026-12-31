@@ -2,6 +2,7 @@ package bindings
 
 import (
 	"context"
+	"net"
 	"net/url"
 	"strings"
 	"time"
@@ -90,7 +91,7 @@ type ServerStatus struct {
 }
 
 // ServerStatus probes GET /health (3 s).
-// Example: AuthService.ServerStatus() → {state: "online", server_url: "http://localhost:8000/api/v1"}
+// Example: AuthService.ServerStatus() → {state: "online", server_url: "http://apsir.cricweb.in/api/v1"}
 func (s *AuthService) ServerStatus(ctx context.Context) (ServerStatus, error) {
 	st := ServerStatus{ServerURL: s.k.BaseURL()}
 	hctx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -103,7 +104,21 @@ func (s *AuthService) ServerStatus(ctx context.Context) (ServerStatus, error) {
 	return st, nil
 }
 
-// SetServerURL changes the server address (only while signed out).
+// thisComputer reports a loopback host, where plain HTTP is safe.
+func thisComputer(host string) bool {
+	ip := net.ParseIP(host)
+	return strings.EqualFold(host, "localhost") || (ip != nil && ip.IsLoopback())
+}
+
+// plainHTTPAllowed reports whether a host may be used without HTTPS: this
+// computer, or the default server while its own address is plain HTTP.
+func plainHTTPAllowed(host string) bool {
+	d, err := url.Parse(app.APIBaseURL)
+	return thisComputer(host) || (err == nil && d.Scheme == "http" && strings.EqualFold(host, d.Hostname()))
+}
+
+// SetServerURL changes the server address (only while signed out); an empty
+// address goes back to the default.
 // Example: AuthService.SetServerURL("https://upca.example.org/api/v1") → null
 func (s *AuthService) SetServerURL(_ context.Context, raw string) error {
 	if s.k.Auth.HasSession() {
@@ -115,7 +130,7 @@ func (s *AuthService) SetServerURL(_ context.Context, raw string) error {
 		if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
 			return apperr.WithDetails(apperr.ValidationFailed, map[string][]string{"server_url": {"Enter a full address like https://server/api/v1."}})
 		}
-		if app.HTTPSOnly() && u.Scheme != "https" {
+		if app.HTTPSOnly() && u.Scheme != "https" && !plainHTTPAllowed(u.Hostname()) {
 			return apperr.WithDetails(apperr.ValidationFailed, map[string][]string{"server_url": {"The server address must start with https://."}})
 		}
 	}

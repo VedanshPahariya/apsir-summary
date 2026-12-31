@@ -35,6 +35,17 @@ export function OpenLogsFolder(): $CancellablePromise<void> {
 }
 
 /**
+ * ServerInfo returns the notice the server wants shown (GET /server/info).
+ * Only a signed-in Super Admin gets it; for anyone else the server is not even
+ * asked. It is a reminder only: offline, on an older server or on any error there is
+ * nothing to show and the app carries on.
+ * Example: AppService.ServerInfo() → {show_popup: true, html: "<div>…</div>"}
+ */
+export function ServerInfo(): $CancellablePromise<$models.ServerInfo> {
+    return $Call.ByID(3735822839);
+}
+
+/**
  * StartupState returns the current startup, auth and database state.
  * Example: AppService.StartupState() → {auth: {state: "READY_OFFLINE"}, …}
  */
@@ -44,7 +55,7 @@ export function StartupState(): $CancellablePromise<$models.StartupState> {
 
 /**
  * VersionInfo returns the build version and mode.
- * Example: AppService.VersionInfo() → {version: "0.1.0-dev", formula_set: "be_v1", server_url: "http://localhost:8000/api/v1"}
+ * Example: AppService.VersionInfo() → {version: "0.1.0", formula_set: "be_v1", server_url: "http://apsir.cricweb.in/api/v1"}
  */
 export function VersionInfo(): $CancellablePromise<$models.VersionInfo> {
     return $Call.ByID(678464216);

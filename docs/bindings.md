@@ -48,8 +48,9 @@ AppService exposes startup state, version and health.
 | --- | --- | --- | --- | --- |
 | `DatabaseHealth` |  | `app.DBHealthEvent, error` | DatabaseHealth returns the db:health state. | `AppService.DatabaseHealth() → {state: "ok"}` |
 | `OpenLogsFolder` |  | `error` | OpenLogsFolder opens the log folder in Explorer. | `AppService.OpenLogsFolder() → null` |
+| `ServerInfo` |  | `ServerInfo, error` | ServerInfo returns the notice the server wants shown (GET /server/info). Only a signed-in Super Admin gets it; for anyone else the server is not even asked. It is a reminder only: offline, on an older server or on any error there is nothing to show and the app carries on. | `AppService.ServerInfo() → {show_popup: true, html: "<div>…</div>"}` |
 | `StartupState` |  | `StartupState, error` | StartupState returns the current startup, auth and database state. | `AppService.StartupState() → {auth: {state: "READY_OFFLINE"}, …}` |
-| `VersionInfo` |  | `VersionInfo, error` | VersionInfo returns the build version and mode. | `AppService.VersionInfo() → {version: "0.1.0-dev", formula_set: "be_v1", server_url: "http://localhost:8000/api/v1"}` |
+| `VersionInfo` |  | `VersionInfo, error` | VersionInfo returns the build version and mode. | `AppService.VersionInfo() → {version: "0.1.0", formula_set: "be_v1", server_url: "http://apsir.cricweb.in/api/v1"}` |
 
 ## AuthService
 
@@ -66,9 +67,9 @@ No method returns a token, the grant or a TOTP secret.
 | `ProvisionOfflineTOTP` | `code string` | `error` | ProvisionOfflineTOTP sets up offline unlock with a fresh code (a later 30-second step than the sign-in code). | `AuthService.ProvisionOfflineTOTP("654321") → null` |
 | `ResetPassword` | `phone string`, `otp string`, `next string` | `error` | ResetPassword completes a self-service reset (disabled on the server today). | `AuthService.ResetPassword("9876543210", "123456", "new12345") → error FEATURE_DISABLED` |
 | `RetryStartup` |  | `error` | RetryStartup runs the sign-in check again (Connect to continue → Try again). | `AuthService.RetryStartup() → null` |
-| `ServerStatus` |  | `ServerStatus, error` | ServerStatus probes GET /health (3 s). | `AuthService.ServerStatus() → {state: "online", server_url: "http://localhost:8000/api/v1"}` |
+| `ServerStatus` |  | `ServerStatus, error` | ServerStatus probes GET /health (3 s). | `AuthService.ServerStatus() → {state: "online", server_url: "http://apsir.cricweb.in/api/v1"}` |
 | `Session` |  | `SessionInfo, error` | Session returns the signed-in user (also before the database opens). | `AuthService.Session() → {user_id: "0193…", roles: ["user"], online: true, offline_until: "2027-01-10T09:00:00Z"}` |
-| `SetServerURL` | `raw string` | `error` | SetServerURL changes the server address (only while signed out). | `AuthService.SetServerURL("https://upca.example.org/api/v1") → null` |
+| `SetServerURL` | `raw string` | `error` | SetServerURL changes the server address (only while signed out); an empty address goes back to the default. | `AuthService.SetServerURL("https://upca.example.org/api/v1") → null` |
 | `SubmitTwoFactor` | `code string`, `recoveryCode string` | `string, error` | SubmitTwoFactor finishes sign-in with an authenticator or recovery code. | `AuthService.SubmitTwoFactor("123456", "") → "TOTP_SETUP_REQUIRED"` |
 | `UnlockOffline` | `code string` | `error` | UnlockOffline checks the authenticator code on this device (every launch when two-step verification is on). | `AuthService.UnlockOffline("123456") → null` |
 | `UnlockStatus` |  | `UnlockStatus, error` | UnlockStatus returns the persisted wrong-code lockout. | `AuthService.UnlockStatus() → {locked_until: "", failed: 2}` |

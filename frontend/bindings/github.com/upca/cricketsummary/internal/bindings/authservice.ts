@@ -82,7 +82,7 @@ export function RetryStartup(): $CancellablePromise<void> {
 
 /**
  * ServerStatus probes GET /health (3 s).
- * Example: AuthService.ServerStatus() → {state: "online", server_url: "http://localhost:8000/api/v1"}
+ * Example: AuthService.ServerStatus() → {state: "online", server_url: "http://apsir.cricweb.in/api/v1"}
  */
 export function ServerStatus(): $CancellablePromise<$models.ServerStatus> {
     return $Call.ByID(1073611600);
@@ -97,7 +97,8 @@ export function Session(): $CancellablePromise<$models.SessionInfo> {
 }
 
 /**
- * SetServerURL changes the server address (only while signed out).
+ * SetServerURL changes the server address (only while signed out); an empty
+ * address goes back to the default.
  * Example: AuthService.SetServerURL("https://upca.example.org/api/v1") → null
  */
 export function SetServerURL(raw: string): $CancellablePromise<void> {

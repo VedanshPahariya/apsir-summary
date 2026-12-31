@@ -159,6 +159,22 @@ func (c *Client) Health(ctx context.Context) (Health, Meta, error) {
 	return out, m, err
 }
 
+// ServerInfo is GET /server/info: whether this month's server charge is paid,
+// and the notice to show while it is not.
+type ServerInfo struct {
+	RenewalMonth string  `json:"renewal_month"`
+	Paid         bool    `json:"paid"`
+	ShowPopup    bool    `json:"show_popup"`
+	HTML         *string `json:"html"`
+}
+
+// ServerInfo is GET /server/info (public, no retries: it is asked again later).
+func (c *Client) ServerInfo(ctx context.Context) (ServerInfo, error) {
+	var out ServerInfo
+	_, err := c.Do(ctx, Request{Method: http.MethodGet, Path: "/server/info"}, &out)
+	return out, err
+}
+
 // ── Two-factor ──────────────────────────────────────────────────────────
 
 // TwoFactorStatus is GET /auth/2fa.

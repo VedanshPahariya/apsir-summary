@@ -7,6 +7,8 @@ package bindings
 import (
 	"context"
 	"encoding/json"
+	"strings"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -119,9 +121,38 @@ type VersionInfo struct {
 }
 
 // VersionInfo returns the build version and mode.
-// Example: AppService.VersionInfo() → {version: "0.1.0-dev", formula_set: "be_v1", server_url: "http://localhost:8000/api/v1"}
+// Example: AppService.VersionInfo() → {version: "0.1.0", formula_set: "be_v1", server_url: "http://apsir.cricweb.in/api/v1"}
 func (s *AppService) VersionInfo(_ context.Context) (VersionInfo, error) {
 	return VersionInfo{Version: app.Version, FormulaSet: formulaSetID(), ServerURL: s.k.BaseURL()}, nil
+}
+
+// ServerInfo is the server's renewal notice.
+type ServerInfo struct {
+	ShowPopup bool `json:"show_popup"`
+	// HTML is the notice as the server wrote it. It is not trusted: the UI
+	// shows it in a frame that cannot run scripts.
+	HTML string `json:"html"`
+}
+
+// maxNoticeHTML bounds what the server may put on screen.
+const maxNoticeHTML = 256 << 10
+
+// ServerInfo returns the notice the server wants shown (GET /server/info).
+// Only a signed-in Super Admin gets it; for anyone else the server is not even
+// asked. It is a reminder only: offline, on an older server or on any error there is
+// nothing to show and the app carries on.
+// Example: AppService.ServerInfo() → {show_popup: true, html: "<div>…</div>"}
+func (s *AppService) ServerInfo(ctx context.Context) (ServerInfo, error) {
+	if s.superAdmin() != nil {
+		return ServerInfo{}, nil
+	}
+	c, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	in, err := s.k.API.ServerInfo(c)
+	if err != nil || !in.ShowPopup || in.HTML == nil || strings.TrimSpace(*in.HTML) == "" || len(*in.HTML) > maxNoticeHTML {
+		return ServerInfo{}, nil
+	}
+	return ServerInfo{ShowPopup: true, HTML: *in.HTML}, nil
 }
 
 // DatabaseHealth returns the db:health state.

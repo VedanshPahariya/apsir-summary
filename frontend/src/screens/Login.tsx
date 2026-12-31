@@ -255,7 +255,7 @@ export function Login() {
         {editServer ? (
           <form className="space-y-2" onSubmit={saveServer}>
             <Label htmlFor="server">Server address</Label>
-            <Input id="server" value={serverURL} onChange={(e) => setServerURL(e.target.value)} placeholder="https://server/api/v1" />
+            <Input id="server" value={serverURL} onChange={(e) => setServerURL(e.target.value)} placeholder="http://apsir.cricweb.in/api/v1" />
             <div className="flex gap-2">
               <Button type="submit" size="sm" disabled={busy}>
                 Save

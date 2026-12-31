@@ -23,7 +23,7 @@ wails3 task dev            # development mode with hot reload
 
 Every read and write needs a signed-in user. There is no offline or developer profile.
 
-1. Start the backend (`cd ../backend && php artisan serve`). The app talks to `http://localhost:8000/api/v1` by default; change the server address on the sign-in screen (only while signed out). Release builds require HTTPS.
+1. The app talks to `http://apsir.cricweb.in/api/v1`. To work against a backend on this computer (`cd ../backend && php artisan serve`), sign out, choose **Change** next to the server address on the sign-in screen and enter `http://localhost:8000/api/v1`; clear the box to go back. Any other address must use HTTPS. The site has no certificate yet, so sign-in and data travel unencrypted; once it has one, change `APIBaseURL` in `internal/app/config.go` to `https://`.
 2. Sign in with a backend account. The first sign-in downloads a snapshot of everything you can see; after that the app syncs every 5 minutes, 2 seconds after each change, and on **Sync now**.
 3. Work offline as usual. Changes wait in the outbox until the server is reachable. Match sections (squads, batting, bowling, fall of wickets, milestones, overs, result) are sent through the REST section endpoints under the match lock; everything else goes through `/sync/push`.
 4. Offline access lasts **30 days** from the last successful refresh. After that you are signed out (your local data is kept) and must sign in online.

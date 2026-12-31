@@ -6,12 +6,15 @@ import "time"
 
 // Build-time values, set with -ldflags "-X github.com/upca/cricketsummary/internal/app.Version=…".
 var (
-	Version = "0.1.0-dev"
-	// APIBaseURL is the default server; Settings can override it. Release
-	// packaging sets the production HTTPS address (owner decision 3).
-	APIBaseURL = "http://localhost:8000/api/v1"
-	// RequireHTTPS refuses plain-HTTP server addresses (release builds).
-	RequireHTTPS = "false"
+	Version = "0.1.0"
+	// APIBaseURL is the default server. The sign-in screen can override it,
+	// for example with a backend running on this computer.
+	APIBaseURL = "http://apsir.cricweb.in/api/v1"
+	// It is plain HTTP because the site has no certificate yet: passwords and
+	// match data travel unencrypted. Change it to https once it has one.
+	// RequireHTTPS refuses plain-HTTP server addresses, except the default
+	// server and a server on this computer.
+	RequireHTTPS = "true"
 )
 
 // Config holds every Section 2.5 tunable.

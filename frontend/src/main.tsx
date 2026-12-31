@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/lib/auth";
 import { queryClient, wireInvalidation } from "@/lib/query";
 import { ThemeProvider } from "@/lib/theme";
+import { ServerNotice } from "@/components/common/server-notice";
 import { Root } from "./Root";
 import "./index.css";
 
@@ -18,6 +19,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
         <TooltipProvider delayDuration={300}>
           <AuthProvider>
             <Root />
+            <ServerNotice />
             <Toaster />
           </AuthProvider>
         </TooltipProvider>
