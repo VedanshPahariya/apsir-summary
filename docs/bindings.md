@@ -69,7 +69,7 @@ No method returns a token, the grant or a TOTP secret.
 | `RetryStartup` |  | `error` | RetryStartup runs the sign-in check again (Connect to continue → Try again). | `AuthService.RetryStartup() → null` |
 | `ServerStatus` |  | `ServerStatus, error` | ServerStatus probes GET /health (3 s). | `AuthService.ServerStatus() → {state: "online", server_url: "http://apsir.cricweb.in/api/v1"}` |
 | `Session` |  | `SessionInfo, error` | Session returns the signed-in user (also before the database opens). | `AuthService.Session() → {user_id: "0193…", roles: ["user"], online: true, offline_until: "2027-01-10T09:00:00Z"}` |
-| `SetServerURL` | `raw string` | `error` | SetServerURL changes the server address (only while signed out); an empty address goes back to the default. | `AuthService.SetServerURL("https://upca.example.org/api/v1") → null` |
+| `SetServerURL` | `raw string` | `error` | SetServerURL changes the server address (only while signed out); an empty address goes back to the default. The choice lasts until a build with another default server. | `AuthService.SetServerURL("https://upca.example.org/api/v1") → null` |
 | `SubmitTwoFactor` | `code string`, `recoveryCode string` | `string, error` | SubmitTwoFactor finishes sign-in with an authenticator or recovery code. | `AuthService.SubmitTwoFactor("123456", "") → "TOTP_SETUP_REQUIRED"` |
 | `UnlockOffline` | `code string` | `error` | UnlockOffline checks the authenticator code on this device (every launch when two-step verification is on). | `AuthService.UnlockOffline("123456") → null` |
 | `UnlockStatus` |  | `UnlockStatus, error` | UnlockStatus returns the persisted wrong-code lockout. | `AuthService.UnlockStatus() → {locked_until: "", failed: 2}` |

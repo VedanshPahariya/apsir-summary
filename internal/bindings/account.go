@@ -10,7 +10,6 @@ import (
 	"github.com/upca/cricketsummary/internal/apiclient"
 	"github.com/upca/cricketsummary/internal/app"
 	"github.com/upca/cricketsummary/internal/apperr"
-	"github.com/upca/cricketsummary/internal/platform"
 )
 
 // online refuses before any request when no server session exists.
@@ -118,7 +117,8 @@ func plainHTTPAllowed(host string) bool {
 }
 
 // SetServerURL changes the server address (only while signed out); an empty
-// address goes back to the default.
+// address goes back to the default. The choice lasts until a build with
+// another default server.
 // Example: AuthService.SetServerURL("https://upca.example.org/api/v1") → null
 func (s *AuthService) SetServerURL(_ context.Context, raw string) error {
 	if s.k.Auth.HasSession() {
@@ -134,7 +134,7 @@ func (s *AuthService) SetServerURL(_ context.Context, raw string) error {
 			return apperr.WithDetails(apperr.ValidationFailed, map[string][]string{"server_url": {"The server address must start with https://."}})
 		}
 	}
-	return fail(s.k.Settings.Update(func(g *platform.GlobalSettings) { g.APIBaseURL = raw }))
+	return fail(s.k.SetBaseURL(raw))
 }
 
 // LoginResult tells the sign-in screen what comes next.

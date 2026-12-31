@@ -100,12 +100,25 @@ func NewKernel(paths platform.Paths, settings *platform.SettingsStore, secrets s
 	return k
 }
 
-// BaseURL is the server address: Settings override, else the build default.
+// BaseURL is the server address: the one chosen on the sign-in screen, else
+// the build default. A choice made under another default is ignored, so a new
+// build moves every computer to its server (it used to stay on localhost).
 func (k *Kernel) BaseURL() string {
-	if u := strings.TrimSpace(k.Settings.Get().APIBaseURL); u != "" {
+	g := k.Settings.Get()
+	if u := strings.TrimSpace(g.APIBaseURL); u != "" && g.APIBaseURLOver == APIBaseURL {
 		return u
 	}
 	return APIBaseURL
+}
+
+// SetBaseURL saves a chosen server address. Empty, or the default itself,
+// means no choice: the computer then follows the default of later builds.
+func (k *Kernel) SetBaseURL(u string) error {
+	over := APIBaseURL
+	if u == "" || strings.EqualFold(u, APIBaseURL) {
+		u, over = "", ""
+	}
+	return k.Settings.Update(func(g *platform.GlobalSettings) { g.APIBaseURL, g.APIBaseURLOver = u, over })
 }
 
 // SetEmitter replaces the emitter once the Wails app exists.

@@ -20,13 +20,16 @@ type WindowPlacement struct {
 
 // GlobalSettings are the non-secret, not-per-user settings (Section 4.5).
 type GlobalSettings struct {
-	SchemaVersion int              `json:"schema_version"`
-	LastUserID    string           `json:"last_user_id,omitempty"`
-	WipePending   string           `json:"wipe_pending,omitempty"`
-	APIBaseURL    string           `json:"api_base_url,omitempty"` // staging override
-	LogLevel      string           `json:"log_level,omitempty"`
-	Window        *WindowPlacement `json:"window,omitempty"`
-	Theme         string           `json:"theme,omitempty"` // "light" | "dark" | "system"
+	SchemaVersion int    `json:"schema_version"`
+	LastUserID    string `json:"last_user_id,omitempty"`
+	WipePending   string `json:"wipe_pending,omitempty"`
+	APIBaseURL    string `json:"api_base_url,omitempty"` // server chosen on the sign-in screen
+	// APIBaseURLOver is the built-in address APIBaseURL was chosen instead of.
+	// Once a build has another built-in address, the old choice is ignored.
+	APIBaseURLOver string           `json:"api_base_url_over,omitempty"`
+	LogLevel       string           `json:"log_level,omitempty"`
+	Window         *WindowPlacement `json:"window,omitempty"`
+	Theme          string           `json:"theme,omitempty"` // "light" | "dark" | "system"
 }
 
 // SettingsStore loads and atomically saves settings.json.

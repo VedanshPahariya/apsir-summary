@@ -167,8 +167,13 @@ export function Login() {
 
   function saveServer(e: React.FormEvent) {
     e.preventDefault();
+    switchServer(serverURL.trim());
+  }
+
+  /** An empty address goes back to the main server. */
+  function switchServer(address: string) {
     run(async () => {
-      await AuthService.SetServerURL(serverURL.trim());
+      await AuthService.SetServerURL(address);
       setEditServer(false);
       await probe();
     });
@@ -259,6 +264,9 @@ export function Login() {
             <div className="flex gap-2">
               <Button type="submit" size="sm" disabled={busy}>
                 Save
+              </Button>
+              <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => switchServer("")}>
+                Use main server
               </Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => setEditServer(false)}>
                 Cancel

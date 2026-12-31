@@ -209,7 +209,7 @@ func hex(b []byte) string {
 
 func mustUpdate(t *testing.T, k *Kernel, url string) {
 	t.Helper()
-	if err := k.Settings.Update(func(s *platform.GlobalSettings) { s.APIBaseURL = url }); err != nil {
+	if err := k.SetBaseURL(url); err != nil {
 		t.Fatal(err)
 	}
 }

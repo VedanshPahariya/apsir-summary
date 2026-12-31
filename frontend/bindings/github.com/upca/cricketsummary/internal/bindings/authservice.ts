@@ -98,7 +98,8 @@ export function Session(): $CancellablePromise<$models.SessionInfo> {
 
 /**
  * SetServerURL changes the server address (only while signed out); an empty
- * address goes back to the default.
+ * address goes back to the default. The choice lasts until a build with
+ * another default server.
  * Example: AuthService.SetServerURL("https://upca.example.org/api/v1") → null
  */
 export function SetServerURL(raw: string): $CancellablePromise<void> {

@@ -3,6 +3,7 @@ package bindings
 import (
 	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +11,9 @@ import (
 
 	"github.com/upca/cricketsummary/internal/app"
 	"github.com/upca/cricketsummary/internal/core"
+	"github.com/upca/cricketsummary/internal/platform"
+	"github.com/upca/cricketsummary/internal/platform/secretstore"
+	"github.com/upca/cricketsummary/internal/testkit/fakebe"
 )
 
 func signIn(t *testing.T, k *app.Kernel, role string) {
@@ -109,5 +113,93 @@ func TestServerAddress(t *testing.T) {
 	}
 	if err := s.SetServerURL(context.Background(), ""); err != nil || k.BaseURL() != app.APIBaseURL {
 		t.Fatalf("clearing the address: %v, %s", err, k.BaseURL())
+	}
+}
+
+// A computer that saved localhost under an earlier build moves to the new
+// default server by itself; a choice made under this build is kept.
+func TestOldSavedServerDoesNotHideTheDefault(t *testing.T) {
+	const local = "http://localhost:8000/api/v1"
+	start := func(p platform.Paths) *app.Kernel {
+		st, err := platform.LoadSettings(p.Settings())
+		if err != nil {
+			t.Fatal(err)
+		}
+		k := app.NewKernel(p, st, secretstore.NewMemory(), slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+		t.Cleanup(k.Shutdown)
+		return k
+	}
+	p := platform.Paths{Root: t.TempDir()}
+	// settings.json exactly as earlier builds wrote it.
+	if err := platform.WriteFileAtomic(p.Settings(), []byte(`{"schema_version":1,"api_base_url":"`+local+`","theme":"dark"}`)); err != nil {
+		t.Fatal(err)
+	}
+	k := start(p)
+	if k.BaseURL() != app.APIBaseURL {
+		t.Fatalf("still on the old address: %s", k.BaseURL())
+	}
+	set := func(k *app.Kernel, raw string) {
+		if err := (&AuthService{base{k: k}}).SetServerURL(context.Background(), raw); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(k, local)
+	if k = start(p); k.BaseURL() != local {
+		t.Fatalf("a deliberate choice was lost: %s", k.BaseURL())
+	}
+	// A later build with another default (for example https) wins again.
+	old := app.APIBaseURL
+	defer func() { app.APIBaseURL = old }()
+	app.APIBaseURL = "https://apsir.cricweb.in/api/v1"
+	if k.BaseURL() != app.APIBaseURL {
+		t.Fatalf("new default ignored: %s", k.BaseURL())
+	}
+	// Saving the default itself is not a choice.
+	set(k, app.APIBaseURL)
+	if g := k.Settings.Get(); g.APIBaseURL != "" || g.Theme != "dark" {
+		t.Fatalf("default pinned or settings lost: %+v", g)
+	}
+}
+
+// The whole path on a computer left on localhost by an earlier build: it
+// reaches the built-in server without anyone changing the address, signs in,
+// and only the Super Admin gets the renewal notice.
+func TestOldComputerSignsInToTheDefaultServer(t *testing.T) {
+	be := fakebe.New(&fakebe.User{ID: "0193a000-0000-7000-8000-000000000001", Username: "boss", Password: "secret123", Roles: []string{"super_admin"}},
+		&fakebe.User{ID: "0193a000-0000-7000-8000-000000000002", Username: "ram", Password: "secret123", Roles: []string{"user"}})
+	defer be.Close()
+	live := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/server/info" {
+			_, _ = io.WriteString(w, `{"success":true,"data":{"paid":false,"show_popup":true,"html":"<p>renew</p>"}}`)
+			return
+		}
+		be.Config.Handler.ServeHTTP(w, r)
+	}))
+	defer live.Close()
+	old := app.APIBaseURL
+	defer func() { app.APIBaseURL = old }()
+	app.APIBaseURL = live.URL + "/api/v1"
+	for name, show := range map[string]bool{"boss": true, "ram": false} {
+		p := platform.Paths{Root: t.TempDir()}
+		if err := platform.WriteFileAtomic(p.Settings(), []byte(`{"schema_version":1,"api_base_url":"http://localhost:1/api/v1"}`)); err != nil {
+			t.Fatal(err)
+		}
+		st, err := platform.LoadSettings(p.Settings())
+		if err != nil {
+			t.Fatal(err)
+		}
+		k := app.NewKernel(p, st, secretstore.NewMemory(), slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+		k.Start(context.Background())
+		auth := &AuthService{base{k: k}}
+		if s, _ := auth.ServerStatus(context.Background()); s.State != "online" || s.ServerURL != app.APIBaseURL {
+			t.Fatalf("sign-in screen shows %+v", s)
+		}
+		if res, err := auth.Login(context.Background(), name, "secret123"); err != nil || res.Result != "ok" {
+			t.Fatalf("%s login: %+v %v", name, res, err)
+		}
+		if got, _ := (&AppService{base{k: k}}).ServerInfo(context.Background()); got.ShowPopup != show {
+			t.Errorf("%s: notice shown = %v", name, got.ShowPopup)
+		}
+		k.Shutdown()
 	}
 }
